@@ -1,0 +1,312 @@
+:root {
+  --bg: #000; --surface: #1c1c1e; --surface-hover: #2c2c2e; --panel: #09090a; --group: #141416; --group-hover: #1c1c1f;
+  --sep: #26262a; --field: #141416; --label: #0c0c0c; --strip: #0c0c0c; --strip-hover: #141416;
+  --text: #fff; --sec: #a1a1a8; --on-bg: #fff; --on-fg: #000;
+  --accent: #ffcc33; --fill: #ffcc33; --on-fill: #000; --orange: #ff9f0a; --red: #ff6961; --blue: #64d2ff;
+  --gap: 12px; --inset: 5px; --r: 14px;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #e9e9ee; --surface: #fff; --surface-hover: #f4f4f7; --panel: #f4f4f7; --group: #fff; --group-hover: #f0f0f4;
+  --sep: #dedee3; --field: #fff; --label: #fff; --strip: #fff; --strip-hover: #f0f0f4;
+  --text: #000; --sec: #636368; --on-bg: #1c1c1e; --on-fg: #fff;
+  --accent: #8a6500; --orange: #a84e00; --red: #c4001a; --blue: #0058b8;
+  color-scheme: light;
+}
+html, body { height: 100%; margin: 0; background: var(--bg); }
+body {
+  font: 15px/1.3 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif;
+  letter-spacing: -0.01em; color: var(--text); -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+}
+button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+button:disabled { cursor: default; opacity: 0.4; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.mono { font-family: var(--mono); letter-spacing: 0; }
+
+/* Page: editor over output on the left, docs panel on the right when asked for. */
+.screen { height: 100%; box-sizing: border-box; padding: var(--gap); display: flex; gap: var(--gap); overflow: hidden; }
+.work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pane { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.surface { flex: 1; min-height: 0; background: var(--panel); border-radius: var(--r); overflow: hidden; position: relative; }
+.pane.editor { flex: 1; min-height: 120px; }
+.pane.output { flex: none; height: 30%; min-height: 96px; }
+.split { flex: none; height: var(--gap); cursor: row-resize; touch-action: none; }
+.pane.docs { flex: none; width: min(300px, 36vw); }
+/* The side column on the right: the live picture over the docs, as wide as it is dragged. */
+.side { position: relative; flex: none; width: var(--w, min(360px, 36vw)); min-height: 0; display: flex; flex-direction: column; gap: var(--gap); }
+.side .pane.docs { flex: 1; width: auto; }
+.pane.live { flex: none; aspect-ratio: var(--ratio, 16 / 9); max-height: 60%; }
+/* It is resized by dragging the gap at its left edge. */
+.grip { position: absolute; z-index: 6; top: 0; bottom: 0; left: calc(-1 * var(--gap)); width: var(--gap); cursor: col-resize; touch-action: none; }
+.grip::after { content: ''; position: absolute; top: calc(50% - 18px); left: calc(50% - 2px); width: 4px; height: 36px; border-radius: 2px; background: var(--sep); opacity: 0; transition: opacity 0.15s; }
+.grip:hover::after, .grip:active::after { opacity: 1; }
+
+/* Notches: the page colour cut into a surface's edge, with inverted corners where the surface flows around. */
+.notch { --pr: 22px; position: absolute; z-index: 5; display: flex; gap: 8px; background: var(--bg); }
+.notch::before, .notch::after { content: ''; position: absolute; width: 14px; height: 14px; pointer-events: none; }
+.notch.tr { top: 0; right: 0; padding: 0 0 var(--inset) var(--inset); border-bottom-left-radius: calc(var(--pr) + var(--inset)); }
+.notch.tr::before { top: 0; left: -14px; background: radial-gradient(circle at 0 100%, transparent 13.5px, var(--bg) 14px); }
+.notch.tr::after { top: 100%; right: 0; background: radial-gradient(circle at 0 100%, transparent 13.5px, var(--bg) 14px); }
+.notch.bc { bottom: 0; left: 0; right: 0; margin: 0 auto; width: fit-content; padding: var(--inset) var(--inset) 0; border-radius: calc(var(--pr) + var(--inset)) calc(var(--pr) + var(--inset)) 0 0; }
+.notch.bc::before { bottom: 0; left: -14px; background: radial-gradient(circle at 0 0, transparent 13.5px, var(--bg) 14px); }
+.notch.bc::after { bottom: 0; right: -14px; background: radial-gradient(circle at 100% 0, transparent 13.5px, var(--bg) 14px); }
+.notch.sm { --pr: 18px; }
+
+.pill {
+  height: 44px; min-width: 44px; box-sizing: border-box; padding: 0 20px; border-radius: 22px; background: var(--surface);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; white-space: nowrap;
+  transition: background 0.15s, transform 0.15s;
+}
+.pill:hover:not(:disabled) { background: var(--surface-hover); }
+.pill:active:not(:disabled) { transform: scale(0.96); }
+.pill.icon { padding: 0; width: 44px; }
+.pill.lead { padding-left: 14px; }
+.pill.primary { background: var(--fill); color: var(--on-fill); }
+.pill.primary:hover:not(:disabled) { background: #ffd75c; }
+.pill.danger, .pill.danger:hover:not(:disabled) { background: #c4001a; color: #fff; }
+.pill.on, .pill.on:hover:not(:disabled) { background: var(--on-bg); color: var(--on-fg); }
+.pill.small { height: 36px; min-width: 36px; padding: 0 14px 0 12px; border-radius: 18px; font-size: 13px; background: var(--group); }
+.pill.small:hover:not(:disabled) { background: var(--group-hover); }
+.pill.small.icon { padding: 0; width: 36px; }
+.pill.run { min-width: 112px; }
+a.pill { color: inherit; text-decoration: none; }
+/* Secondary controls in notches are small, so the code keeps the room. Run stays the one big control. */
+.pill.tiny { height: 28px; min-width: 28px; padding: 0 12px 0 9px; border-radius: 14px; gap: 6px; font-size: 12px; }
+.pill.tiny.icon { padding: 0; width: 28px; }
+.pill.tiny svg { width: 16px; height: 16px; }
+.notch.xs { --pr: 14px; gap: 5px; }
+/* Tooltip: a small dark pill in the same family as the buttons. */
+.tip {
+  position: fixed; top: 0; left: 0; z-index: 100; max-width: min(340px, calc(100vw - 16px)); box-sizing: border-box; padding: 7px 12px; border-radius: 12px;
+  background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.35;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--sep);
+  pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.tip.on { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+svg { flex: none; }
+
+/* Editor */
+#code { position: absolute; inset: 0; }
+#plain {
+  position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 40px 20px 64px; border: 0; outline: none; resize: none;
+  background: none; color: var(--text); font: 14px/1.5 var(--mono); tab-size: 2;
+}
+.state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--sec); pointer-events: none; }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.notice { position: absolute; left: 16px; bottom: 14px; z-index: 4; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sec); max-width: calc(50% - 90px); }
+.notice svg { color: var(--orange); }
+/* Monaco's floating lists and cards, pulled into the family: dark sheets with round corners. */
+.monaco-editor .suggest-widget, .monaco-editor .suggest-details, .monaco-editor .monaco-hover, .monaco-editor .parameter-hints-widget {
+  border: 0 !important; border-radius: 12px !important; overflow: hidden; background: var(--surface) !important; color: var(--text) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--sep) !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 12px !important; font-weight: 500; line-height: 1.35 !important; letter-spacing: 0;
+}
+.monaco-editor .suggest-widget .monaco-list-row { border-radius: 8px; }
+/* A hover is as tall as its content. Monaco fixes the height at first paint and adds the "View Problem" row
+   afterwards, which left a hover that had to be scrolled; long hovers still scroll at Monaco's max-height. */
+.monaco-editor .monaco-hover, .monaco-editor .monaco-hover .monaco-hover-content, .monaco-editor .monaco-resizable-hover { height: auto !important; }
+.monaco-editor .suggest-widget .monaco-list-row .monaco-highlighted-label, .monaco-editor .suggest-widget .details-label,
+.monaco-editor .suggest-details .type, .monaco-editor .monaco-hover code, .monaco-editor .monaco-hover .monaco-tokenized-source,
+.monaco-editor .parameter-hints-widget .signature, .monaco-editor .parameter-hints-widget code, .monaco-editor .suggest-details code {
+  font-family: var(--mono) !important; font-size: 12px !important; font-weight: 400;
+}
+.monaco-editor .suggest-details .docs, .monaco-editor .monaco-hover .markdown-hover, .monaco-editor .parameter-hints-widget .docs { color: var(--sec); font-weight: 400; }
+.monaco-editor .suggest-details p, .monaco-editor .monaco-hover p { margin: 4px 0; }
+.monaco-editor .monaco-hover .hover-row.status-bar, .monaco-editor .suggest-widget .suggest-status-bar { background: none !important; border-color: var(--sep) !important; }
+.monaco-editor .monaco-hover hr { border-color: var(--sep) !important; }
+.monaco-editor .monaco-hover a, .monaco-editor .suggest-details a { color: var(--accent) !important; }
+/* Every other floating part of the editor is the same sheet: right-click menu, command list, find box, rename field. */
+.monaco-menu-container, .quick-input-widget, .monaco-editor .find-widget, .monaco-editor .rename-box, .monaco-editor .peekview-widget {
+  border: 0 !important; border-radius: 12px !important; overflow: hidden; background: var(--surface) !important; color: var(--text) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--sep) !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 12px !important; font-weight: 500; letter-spacing: 0;
+}
+.monaco-menu-container .monaco-scrollable-element { border-radius: 12px !important; box-shadow: none !important; outline: 0 !important; }
+.monaco-menu { background: none !important; font: inherit !important; }
+.monaco-menu .monaco-action-bar.vertical { padding: 5px !important; }
+.monaco-menu .monaco-action-bar.vertical .action-menu-item { height: 26px !important; border-radius: 8px; border: 0 !important; outline: 0 !important; }
+.monaco-menu .monaco-action-bar.vertical .action-label { padding: 0 12px !important; font-size: 12px !important; line-height: 26px; }
+.monaco-menu .monaco-action-bar.vertical .keybinding { padding: 0 12px !important; font-size: 11px !important; line-height: 26px; color: var(--sec); }
+.monaco-menu .monaco-action-bar.vertical .action-label.separator { margin: 4px 8px !important; padding: 0 !important; border-bottom-color: var(--sep) !important; }
+.quick-input-widget { padding: 5px !important; }
+.quick-input-widget .quick-input-titlebar, .quick-input-widget .quick-input-header, .quick-input-widget .quick-input-list { background: none !important; }
+.quick-input-widget .monaco-inputbox, .monaco-editor .find-widget .monaco-inputbox, .monaco-editor .rename-box .rename-input {
+  border: 0 !important; border-radius: 8px !important; background: var(--field) !important; font-size: 12px !important;
+}
+.quick-input-widget .monaco-inputbox input, .monaco-editor .find-widget .monaco-inputbox input, .monaco-editor .find-widget .monaco-inputbox textarea { font-size: 12px !important; }
+.quick-input-widget .monaco-list-row { border-radius: 8px; font-size: 12px; }
+.quick-input-widget .monaco-keybinding > .monaco-keybinding-key { border: 0 !important; box-shadow: none !important; background: var(--surface-hover) !important; color: var(--sec) !important; font-size: 11px; }
+/* The find box opens under the Docs notch, not behind it. */
+.monaco-editor .find-widget { top: 40px !important; right: 12px !important; padding: 2px 4px; }
+.monaco-editor .find-widget:not(.visible) { opacity: 0; pointer-events: none; }
+.monaco-editor .find-widget .monaco-sash { display: none; }
+.quick-input-widget .monaco-inputbox, .monaco-editor .find-widget .monaco-inputbox { outline: 0 !important; }
+.quick-input-widget .monaco-inputbox.synthetic-focus, .monaco-editor .find-widget .monaco-inputbox.synthetic-focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.quick-input-widget ::selection, .monaco-editor .find-widget ::selection, .monaco-editor .rename-box ::selection, .search ::selection { background: rgba(255, 204, 51, 0.4); color: inherit; }
+.monaco-editor, .monaco-editor .overflow-guard { border-radius: var(--r); }
+
+/* Output: time, level, text. Levels differ by text colour only. */
+.lines { position: absolute; inset: 0; overflow-y: auto; padding: 12px 16px; font: 13px/1.55 var(--mono); }
+.ln { display: flex; gap: 14px; white-space: pre-wrap; word-break: break-word; }
+.ln .t { flex: none; color: var(--sec); opacity: 0.7; font-variant-numeric: tabular-nums; }
+.ln .lv { flex: none; width: 5ch; color: var(--sec); }
+.ln .tx { flex: 1; min-width: 0; }
+.ln.debug .tx { color: var(--sec); }
+.ln.warn .tx, .ln.warn .lv { color: var(--orange); }
+.ln.error .tx, .ln.error .lv { color: var(--red); }
+.ln.end { margin-top: 6px; color: var(--sec); font-family: inherit; }
+.ln.end.bad { color: var(--red); }
+.ln.end.cut { color: var(--orange); }
+.ln.end button { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ln.busy { align-items: center; gap: 8px; margin-top: 6px; color: var(--sec); }
+
+/* Docs panel */
+.docs .scroll { position: absolute; inset: 0; overflow-y: auto; }
+.docs main { padding: 0 12px 32px; display: flex; flex-direction: column; gap: 18px; }
+.search { position: sticky; top: 0; z-index: 2; margin: 0 -12px; padding: 5px 59px 8px 12px; background: var(--panel); }
+.search label { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--field); color: var(--sec); }
+.search label:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; color: var(--text); }
+.search input::placeholder { color: var(--sec); }
+.cap { margin: 0 0 -10px; padding: 0 2px; font-size: 13px; font-weight: 400; color: var(--sec); }
+.caprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -10px; padding: 0 2px; }
+.caprow .cap { margin: 0; }
+.pkg { display: flex; align-items: baseline; gap: 8px; margin: 0 0 -10px; padding: 0 2px; }
+.pkg b { font: 600 15px var(--mono); }
+.pkg span { font-size: 13px; font-weight: 400; color: var(--sec); }
+.group { display: flex; flex-direction: column; gap: 4px; }
+.row {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; box-sizing: border-box; padding: 8px 16px;
+  border-radius: var(--r); background: var(--label); text-align: left; overflow: hidden;
+}
+button.row { background: var(--strip); padding-right: 62px; transition: background 0.15s; }
+button.row:hover { background: var(--strip-hover); }
+.grow { flex: 1; min-width: 0; }
+.title { display: block; font-weight: 600; color: var(--text); }
+.sub { display: block; font-size: 13px; line-height: 1.4; color: var(--sec); }
+.val { flex: none; font-size: 13px; color: var(--sec); }
+.cut { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; padding: 0 5px; background: var(--panel); border-radius: 24px 0 0 24px; }
+.cut .go { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 19px; background: var(--group); color: var(--sec); transition: background 0.15s; }
+button.row:hover .go { background: var(--group-hover); }
+.fn-name { margin: 0; padding: 0 2px; font: 700 22px var(--mono); letter-spacing: -0.02em; word-break: break-all; }
+.lead-text { margin: -8px 0 0; padding: 0 2px; line-height: 1.45; }
+.body-text { margin: -8px 0 0; padding: 0 2px; font-size: 14px; line-height: 1.45; color: var(--sec); }
+pre.code { margin: 0; padding: 12px 16px; border-radius: var(--r); background: var(--label); font: 13px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
+code { font: 0.93em var(--mono); padding: 1px 5px; border-radius: 6px; background: var(--group); color: var(--text); }
+.head { display: flex; align-items: center; gap: 8px; }
+.head .pill { margin-right: auto; }
+.empty { margin: 0; padding: 32px 12px; text-align: center; color: var(--sec); }
+/* Code colours in the docs: the editor's own palette, plus function names and types. */
+:root { --tk-str: #ffd75c; --tk-fn: #64d2ff; --tk-type: #7ee0b0; }
+:root[data-theme='light'] { --tk-str: #8a6500; --tk-fn: #0058b8; --tk-type: #1a7f4b; }
+.k { color: var(--orange); } .s { color: var(--tk-str); } .c, .p { color: var(--sec); } .n, .fn { color: var(--tk-fn); } .ty { color: var(--tk-type); }
+/* The docs panel is a reference beside the code, so it is set smaller and tighter than a form. */
+.docs main { padding: 0 8px 20px; gap: 12px; font-size: 12px; }
+.docs .search { margin: 0 -8px; padding: 5px 41px 4px 8px; }
+.docs .search label { height: 30px; padding: 0 10px; border-radius: 15px; font-size: 12px; }
+.docs .row { min-height: 36px; padding: 5px 10px; gap: 8px; border-radius: 10px; }
+.docs button.row { padding-right: 40px; }
+.docs .title { font-weight: 500; font-size: 12px; }
+.docs .sub { font-size: 11px; line-height: 1.35; }
+.docs .val { font-size: 11px; }
+.docs .cut { padding: 0 4px; border-radius: 17px 0 0 17px; }
+.docs .cut .go { width: 26px; height: 26px; border-radius: 13px; }
+.docs .cut .go svg { width: 16px; height: 16px; }
+.docs .pkg b { font-size: 12px; }
+.docs .pkg, .docs .cap, .docs .caprow { margin-bottom: -6px; }
+.docs .pkg span, .docs .cap { font-size: 11px; }
+.docs .fn-name { font-size: 15px; font-weight: 600; }
+.docs .lead-text, .docs .body-text { font-size: 12px; margin-top: -6px; }
+.docs pre.code { padding: 8px 10px; border-radius: 10px; font-size: 11.5px; }
+.docs .pill.small { height: 30px; min-width: 30px; font-size: 12px; }
+.docs .head .pill.small.icon { width: 30px; }
+.docs code { padding: 1px 4px; border-radius: 5px; }
+
+@media (max-width: 860px) {
+  .pane.docs { position: fixed; inset: var(--gap); width: auto; z-index: 20; }
+  .side { position: fixed; inset: var(--gap); width: auto; z-index: 20; background: var(--bg); }
+  .side .pane.docs { position: relative; inset: auto; }
+  .grip { display: none; }
+  .notice { max-width: none; bottom: 60px; }
+}
+@media (prefers-reduced-motion: reduce) { .pill, .row, .go { transition: none; } .spin { animation-duration: 2s; } }
+
+/* Files panel on the left: the same compact strips as the docs panel. */
+.pane.files { width: min(250px, 30vw); }
+.files main { padding-top: 5px; }
+.files .head { position: static; margin: 0; padding: 0 44px 2px 0; background: none; display: flex; gap: 6px; }
+.files .head .pill { margin: 0; }
+.files .row.file { cursor: pointer; background: var(--strip); padding-right: 6px; transition: background 0.15s; }
+.files .row.file:hover { background: var(--strip-hover); }
+.files .row.file.on { background: var(--group-hover); }
+.files .row.file .title { font-weight: 400; color: var(--sec); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.files .row.file.on .title, .files .row.file:hover .title { color: var(--text); }
+.files .folder { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 10px; font-size: 11px; color: var(--sec); }
+.files .dot { flex: none; width: 7px; height: 7px; border-radius: 4px; background: var(--accent); }
+.files .acts { flex: none; display: none; gap: 2px; }
+.files .row.file.on .acts, .files .row.file:hover .acts, .files .row.file:focus-within .acts { display: flex; }
+.fbtn { display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 13px; color: var(--sec); transition: background 0.15s, color 0.15s; }
+.fbtn:hover { background: var(--group); color: var(--text); }
+.fbtn.armed, .fbtn.armed:hover { background: #c4001a; color: #fff; }
+.files input.fname { flex: 1; min-width: 0; height: 26px; padding: 0 8px; border: 0; border-radius: 8px; outline: none; background: var(--field); color: var(--text); font: 12px var(--mono); box-shadow: inset 0 0 0 2px var(--accent); }
+.files .row.new { background: var(--label); padding: 5px 6px; }
+.files button.row .cut .go svg { width: 16px; height: 16px; }
+.files .hint { margin: -4px 2px 0; font-size: 11px; line-height: 1.4; color: var(--sec); }
+#fileName { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; }
+#fileName:empty { display: none; }
+@media (max-width: 860px) {
+  .pane.files { position: fixed; inset: var(--gap); width: auto; z-index: 20; }
+}
+
+/* Scrollbars of the side panels and the output: thin and quiet. */
+.docs .scroll, .lines { scrollbar-width: thin; scrollbar-color: var(--sep) transparent; }
+
+/* A picture among the files is shown in place of the code. */
+#noview img { max-width: calc(100% - 48px); max-height: calc(100% - 120px); border-radius: 8px; pointer-events: auto; }
+.files .folder .fbtn { display: none; width: 22px; height: 22px; }
+.files .folder:hover .fbtn, .files .folder:focus-within .fbtn { display: flex; }
+.docs .cap .dim { font-weight: 400; }
+
+/* Background scripts in the file panel: always with their two buttons; the state in a quiet second line. */
+.files .row.file.bg .acts { display: flex; }
+.files .row.file.bg .title { color: var(--text); }
+.files .row.file.bg .sub.warn { color: var(--orange); }
+.fbtn.lit, .fbtn.lit:hover { color: var(--accent); }
+
+/* Libraries in the docs: the name, a button to its source, and what it is for. */
+.docs .pkg .fbtn { margin-left: auto; align-self: center; width: 22px; height: 22px; }
+.docs .pkg + .body-text { margin-top: -4px; color: var(--sec); }
+.docs p.cap { margin-top: 0; }
+
+/* Live view: the camera's picture, whole, on black. */
+.pane.live .surface { background: #000; }
+#liveVideo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; transition: opacity 0.2s; }
+#liveVideo.dim { opacity: 0.35; }
+#liveState { padding: 0 24px; text-align: center; color: #a1a1a8; font-size: 13px; }
+
+/* A sheet: a dialog over the page, in the family of the panels. */
+dialog.sheet {
+  width: min(880px, calc(100vw - 32px)); max-height: min(700px, calc(100vh - 32px)); box-sizing: border-box; padding: 0; border: 0; border-radius: 22px;
+  background: var(--panel); color: var(--text); box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--sep); overflow: hidden; flex-direction: column;
+}
+dialog.sheet[open] { display: flex; }
+dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
+.sheet-head { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 8px; }
+.sheet-head .field { flex: 1; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 18px; background: var(--field); color: var(--sec); }
+.sheet-head .field:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.sheet-head input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; color: var(--text); font-size: 13px; }
+.sheet-head input::placeholder { color: var(--sec); }
+.sheet-body { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 16px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: var(--sep) transparent; }
+.sheet-body .pkg { margin: 6px 2px -4px; }
+.sheet-body .pkg b { font-size: 12px; color: var(--sec); font-weight: 500; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 4px; }
+.cards button.row { min-height: 54px; padding: 8px 12px; border-radius: 12px; align-items: flex-start; }
+.cards .title { font-size: 13px; }
+.cards .sub { font-size: 11.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

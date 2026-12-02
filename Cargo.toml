@@ -1,0 +1,26 @@
+[workspace]
+resolver = "2"
+members = ["crates/engine", "crates/host", "crates/tools"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+# Host and precompiler must use the same wasmtime: a precompiled engine only loads in the version
+# that made it.
+wasmtime = { version = "=51.0.0", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+# The build tools (generator, precompiler) run on the build machine: quick to build, still fast.
+[profile.tool]
+inherits = "release"
+lto = false
+codegen-units = 16
+strip = false

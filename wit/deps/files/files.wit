@@ -1,0 +1,96 @@
+package host:files@0.1.0;
+
+/// Your own files on the camera, the ones in the editor's file panel: read all, write in "data/".
+interface user-files {
+  /// Why a call failed.
+  record error {
+    /// 1: the path is not allowed. 2: the file does not exist. 3: a limit is reached (4 MB per
+    /// file, 64 MB and 500 files in all). 4: scripts may only change files in the folder "data".
+    /// 5: the file could not be read or written.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// One file.
+  record entry {
+    /// Path from the root of your files, with "/" between folders, for example "data/log.txt".
+    path: string,
+    /// Size in bytes.
+    size: f64,
+    /// When the file was last changed, in milliseconds since 1970: pass it to `new Date(...)`.
+    modified: f64,
+  }
+
+  /// Reads a file as text.
+  ///
+  /// A script can read every file of the file panel, at most 4 MB. Bytes that are not valid
+  /// UTF-8 text are replaced by the replacement character: read a picture with `files.readBytes`.
+  /// The shipped libraries in "std" are not part of your files.
+  ///
+  /// @param path  Path of the file, with "/" between folders, for example "config.json".
+  /// @error       The path is not allowed, the file does not exist or it cannot be read.
+  /// @example     const [text, err] = files.read("config.json");
+  read: func(path: string) -> result<string, error>;
+
+  /// Writes a text file in the folder "data", replacing the file if it exists.
+  ///
+  /// A script can change files only inside "data", so it cannot overwrite its own source or other
+  /// scripts. Folders are created when missing. The limits of the file panel apply: 4 MB per
+  /// file, 64 MB and 500 files in all, names of letters, digits, spaces and . _ - ( ). The file
+  /// shows up in the editor's file panel when the list is loaded again. The files are kept in the
+  /// camera's flash memory: do not write in a fast loop.
+  ///
+  /// @param path  Path of the file, starting with "data/", for example "data/state.json".
+  /// @param text  The new content, at most 4 MB.
+  /// @error       The path is not inside "data" or not allowed, a limit is reached or the file cannot be written.
+  /// @example     const err = files.write("data/state.json", JSON.stringify({ on: true }));
+  write: func(path: string, text: string) -> result<_, error>;
+
+  /// Adds text to the end of a file in the folder "data", creating the file if it does not exist.
+  ///
+  /// The file may grow to 4 MB; after that the call fails. The files are kept in the camera's
+  /// flash memory: do not append in a fast loop.
+  ///
+  /// @param path  Path of the file, starting with "data/", for example "data/log.txt".
+  /// @param text  The text to add.
+  /// @error       The path is not inside "data" or not allowed, a limit is reached or the file cannot be written.
+  /// @example     const err = files.append("data/log.txt", new Date().toISOString() + " started\n");
+  append: func(path: string, text: string) -> result<_, error>;
+
+  /// Lists your files, including those in folders, sorted by path.
+  ///
+  /// @param folder  Folder to list, for example "data". Pass "" to list every file.
+  /// @error         The folder name is not allowed.
+  /// @example       const [entries, err] = files.list("data");
+  %list: func(folder: string) -> result<list<entry>, error>;
+
+  /// Removes a file in the folder "data".
+  ///
+  /// A folder that becomes empty is removed with it. A folder itself cannot be removed.
+  ///
+  /// @param path  Path of the file, starting with "data/".
+  /// @error       The path is not inside "data" or not allowed, or the file does not exist.
+  /// @example     const err = files.remove("data/log.txt");
+  remove: func(path: string) -> result<_, error>;
+
+  /// Reads a file as bytes, for example a picture.
+  ///
+  /// A script can read every file of the file panel, at most 4 MB. A script has 32 MB of memory:
+  /// do not keep many large files at once.
+  ///
+  /// @param path  Path of the file, with "/" between folders, for example "data/snapshot.jpg".
+  /// @error       The path is not allowed, the file does not exist or it cannot be read.
+  /// @example     const [bytes, err] = files.readBytes("data/snapshot.jpg");
+  read-bytes: func(path: string) -> result<list<u8>, error>;
+
+  /// Writes bytes to a file in the folder "data", replacing the file if it exists.
+  ///
+  /// The rules of `files.write` apply: only inside "data", at most 4 MB per file.
+  ///
+  /// @param path   Path of the file, starting with "data/", for example "data/snapshot.jpg".
+  /// @param bytes  The new content as a Uint8Array, at most 4 MB.
+  /// @error        The path is not inside "data" or not allowed, a limit is reached or the file cannot be written.
+  /// @example      const err = files.writeBytes("data/snapshot.jpg", bytes);
+  write-bytes: func(path: string, bytes: list<u8>) -> result<_, error>;
+}

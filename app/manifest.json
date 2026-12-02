@@ -1,0 +1,82 @@
+{
+  "schemaVersion": "2.2.0",
+  "resources": {
+    "dbus": {
+      "requiredMethods": [
+        "com.axis.HTTPConf1.VAPIXServiceAccounts1.GetCredentials"
+      ]
+    },
+    "linux": {
+      "user": {
+        "groups": [
+          "storage"
+        ]
+      }
+    },
+    "overlay": {
+      "enabled": true
+    },
+    "deviceDataHub": {
+      "enabled": true,
+      "accessControlList": [
+        {
+          "topics": [
+            "acap.microapp.topic1",
+            "acap.microapp.topic2",
+            "acap.microapp.topic3",
+            "acap.microapp.topic4",
+            "acap.microapp.topic5",
+            "acap.microapp.topic6",
+            "acap.microapp.topic7",
+            "acap.microapp.topic8",
+            "acap.microapp.topic9",
+            "acap.microapp.topic10",
+            "acap.microapp.topic11",
+            "acap.microapp.topic12",
+            "acap.microapp.topic13",
+            "acap.microapp.topic14",
+            "acap.microapp.topic15",
+            "acap.microapp.topic16"
+          ],
+          "usernames": [
+            "acap-microapp"
+          ],
+          "operations": [
+            "all"
+          ]
+        }
+      ]
+    }
+  },
+  "acapPackageConf": {
+    "setup": {
+      "appName": "microapp",
+      "friendlyName": "Micro Apps",
+      "vendor": "acap@acs-dev.org",
+      "vendorId": "7f44c68691",
+      "version": "0.1.0",
+      "runMode": "respawn",
+      "compatibleOsVersions": [
+        {
+          "min": "12.0",
+          "max": "99"
+        }
+      ]
+    },
+    "configuration": {
+      "settingPage": "redirect.html",
+      "reverseProxy": [
+        {
+          "apiPath": "ui",
+          "target": "http://localhost:2719",
+          "access": "admin"
+        },
+        {
+          "apiPath": "api",
+          "target": "http://localhost:2719",
+          "access": "admin"
+        }
+      ]
+    }
+  }
+}

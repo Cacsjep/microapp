@@ -1,0 +1,12 @@
+[package]
+name = "engine"
+description = "The script engine: QuickJS as a WASM component (target wasm32-wasip2)"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rquickjs = { version = "0.15", features = ["loader"] }
+wit-bindgen = "0.63"

@@ -1,0 +1,118 @@
+package host:overlay@0.1.0;
+
+/// Draws text, rectangles and lines into the camera's video.
+interface overlays {
+  /// Why a call failed.
+  record error {
+    /// Error code. 0 to 4 come from the device (0 internal, 1 invalid, 2 unsupported, 3 busy, 4 no stream), 101 unknown overlay, 102 bad argument, 103 limit reached, 104 drawing failed.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// Creates an overlay: an empty, transparent area in the video that the script can draw in.
+  ///
+  /// The position is a fraction of the picture: (0, 0) is the top left corner of the picture,
+  /// (1, 1) the bottom right corner, and (x, y) is where the overlay's own top left corner goes.
+  /// Nothing is visible until `overlay.show`. Every video stream of the camera shows the overlay.
+  ///
+  /// The size, and everything drawn in the overlay, is in pixels of the video stream that shows
+  /// it. A stream with a lower resolution shows the same pixels, so there the overlay is larger in
+  /// relation to the picture: 480 pixels are a quarter of the width at 1920 x 1080 and three
+  /// quarters at 640 x 360.
+  ///
+  /// An overlay lives as long as the run: when the script ends, is stopped or fails, its overlays
+  /// are removed from the video. A script has at most 8 overlays at a time.
+  ///
+  /// @param x       Left edge of the overlay in the picture, from 0 (left) to 1 (right).
+  /// @param y       Top edge of the overlay in the picture, from 0 (top) to 1 (bottom).
+  /// @param width   Width in pixels.
+  /// @param height  Height in pixels. Width times height is at most 1920 x 1080.
+  /// @error         The size is not allowed, there are too many overlays or the device refused.
+  /// @example       const [id, err] = overlay.add(0.05, 0.05, 480, 120);
+  add: func(x: f64, y: f64, width: u32, height: u32) -> result<u32, error>;
+
+  /// Adds one line of text to the content of an overlay.
+  ///
+  /// Coordinates are pixels inside the overlay: (0, 0) is its top left corner. The video changes
+  /// with the next `overlay.show`.
+  ///
+  /// @param id     The overlay, from `overlay.add`.
+  /// @param x      Left edge of the text, in pixels.
+  /// @param y      Top edge of the text, in pixels.
+  /// @param text   The text, 500 bytes at most. It is drawn on one line.
+  /// @param size   Font size in pixels, for example 32.
+  /// @param color  Colour as "#rrggbb", or "#rrggbbaa" where aa is the opacity (ff is solid).
+  /// @error        There is no such overlay, the colour is not valid or the content is full (500 shapes).
+  /// @example      const err = overlay.text(id, 12, 10, "Hello", 32, "#ffffff");
+  text: func(id: u32, x: f64, y: f64, text: string, size: f64, color: string) -> result<_, error>;
+
+  /// Adds a rectangle to the content of an overlay.
+  ///
+  /// Coordinates are pixels inside the overlay: (0, 0) is its top left corner. The video changes
+  /// with the next `overlay.show`.
+  ///
+  /// @param id      The overlay, from `overlay.add`.
+  /// @param x       Left edge, in pixels.
+  /// @param y       Top edge, in pixels.
+  /// @param width   Width in pixels.
+  /// @param height  Height in pixels.
+  /// @param color   Colour as "#rrggbb", or "#rrggbbaa" where aa is the opacity (ff is solid).
+  /// @param line    Width of the outline in pixels. 0 fills the rectangle.
+  /// @error         There is no such overlay, the colour is not valid or the content is full (500 shapes).
+  /// @example       const err = overlay.rect(id, 0, 0, 480, 120, "#ff0000", 4);
+  rect: func(id: u32, x: f64, y: f64, width: f64, height: f64, color: string, line: f64) -> result<_, error>;
+
+  /// Adds a straight line to the content of an overlay.
+  ///
+  /// Coordinates are pixels inside the overlay: (0, 0) is its top left corner. The video changes
+  /// with the next `overlay.show`.
+  ///
+  /// @param id     The overlay, from `overlay.add`.
+  /// @param x1     Start point, pixels from the left.
+  /// @param y1     Start point, pixels from the top.
+  /// @param x2     End point, pixels from the left.
+  /// @param y2     End point, pixels from the top.
+  /// @param color  Colour as "#rrggbb", or "#rrggbbaa" where aa is the opacity (ff is solid).
+  /// @param width  Line width in pixels.
+  /// @error        There is no such overlay, the colour is not valid or the content is full (500 shapes).
+  /// @example      const err = overlay.line(id, 0, 60, 480, 60, "#00ff00", 2);
+  line: func(id: u32, x1: f64, y1: f64, x2: f64, y2: f64, color: string, width: f64) -> result<_, error>;
+
+  /// Empties the content of an overlay, to build a new one.
+  ///
+  /// The video changes with the next `overlay.show`.
+  ///
+  /// @param id  The overlay, from `overlay.add`.
+  /// @error     There is no such overlay.
+  /// @example   const err = overlay.clear(id);
+  clear: func(id: u32) -> result<_, error>;
+
+  /// Draws the content of an overlay into the video.
+  ///
+  /// The shapes are drawn in the order they were added, on a transparent background, and replace
+  /// what the overlay showed before. The content stays, so a script can add more and show again.
+  ///
+  /// @param id  The overlay, from `overlay.add`.
+  /// @error     There is no such overlay, or the device could not draw it.
+  /// @example   const err = overlay.show(id);
+  show: func(id: u32) -> result<_, error>;
+
+  /// Moves an overlay to another place in the picture, with what it shows.
+  ///
+  /// @param id  The overlay, from `overlay.add`.
+  /// @param x   New left edge in the picture, from 0 (left) to 1 (right).
+  /// @param y   New top edge in the picture, from 0 (top) to 1 (bottom).
+  /// @error     There is no such overlay, or the device refused the position.
+  /// @example   const err = overlay.move(id, 0.5, 0.8);
+  move: func(id: u32, x: f64, y: f64) -> result<_, error>;
+
+  /// Removes an overlay from the video.
+  ///
+  /// Overlays that a script does not remove are removed when the run ends.
+  ///
+  /// @param id  The overlay, from `overlay.add`.
+  /// @error     There is no such overlay, or the device refused.
+  /// @example   const err = overlay.remove(id);
+  remove: func(id: u32) -> result<_, error>;
+}

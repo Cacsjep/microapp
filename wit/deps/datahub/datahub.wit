@@ -1,0 +1,118 @@
+package host:datahub@0.1.0;
+
+/// Device Data Hub: read the data topics of the device and publish messages on topics of your own.
+interface hub {
+  /// Why a call failed.
+  record error {
+    /// 0 for an error of this package. An error of the Device Data Hub is 1000 plus its own code:
+    /// 1000 a value is not valid, 1002 not connected, 1007 the topic does not exist,
+    /// 1023 the device does not allow it.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// One message received from a subscription.
+  record message {
+    /// The topic the message was published on.
+    topic: string,
+    /// The payload, a JSON object as text: read it with JSON.parse(msg.data).
+    data: string,
+    /// When the message was published, in milliseconds since 1970: new Date(msg.time).
+    time: f64,
+    /// How many older messages of this subscription were discarded since the previous one
+    /// because the script read too slowly.
+    dropped: u32,
+  }
+
+  /// Lists the topics that exist on the device right now.
+  ///
+  /// A topic is a named channel for messages. Topics of the device start with "com.axis.",
+  /// for example "com.axis.device.cpu.utilization.v1". Topics of scripts start with
+  /// "acap.microapp." and exist only while a writer for them is open, so the list can change
+  /// from one call to the next.
+  ///
+  /// @error    The Device Data Hub does not answer.
+  /// @example  const [list, err] = datahub.topics();
+  ///           if (err) throw new Error(err.message);
+  ///           for (const topic of list) log.info(topic);
+  topics: func() -> result<list<string>, error>;
+
+  /// Gets the definition of a topic as JSON text: its description, its keys and how it keeps data.
+  ///
+  /// @param topic  Topic name, for example "com.axis.device.cpu.utilization.v1".
+  /// @error        The topic does not exist or the Device Data Hub does not answer.
+  /// @example      const [text, err] = datahub.describe("com.axis.device.cpu.utilization.v1");
+  ///               if (err) throw new Error(err.message);
+  ///               log.info(JSON.parse(text).description);
+  describe: func(topic: string) -> result<string, error>;
+
+  /// Subscribes to the messages of a topic.
+  ///
+  /// Messages are collected from now on, in a queue of at most 64 messages or 2 MB. When the
+  /// script reads too slowly the oldest messages are discarded and counted in `dropped`.
+  /// Subscribing to a topic that does not exist yet is not an error: messages arrive once it
+  /// is created and published on. A run can hold 16 subscriptions, and all of them end with
+  /// the run.
+  ///
+  /// @param topic  Topic name: a topic of the device such as "com.axis.device.cpu.utilization.v1",
+  ///               or a topic of a script such as "acap.microapp.topic1".
+  /// @error        The name is not valid or the Device Data Hub does not answer.
+  /// @example      const [sub, err] = datahub.subscribe("acap.microapp.topic1");
+  ///               if (err) throw new Error(err.message);
+  subscribe: func(topic: string) -> result<u32, error>;
+
+  /// Waits for the next message of a subscription.
+  ///
+  /// Returns at once when a message is already in the queue. The message is `null` when
+  /// none arrived in time.
+  ///
+  /// @param sub  Subscription id from datahub.subscribe.
+  /// @param ms   Longest time to wait, in milliseconds. 0 only looks into the queue.
+  /// @error      The subscription does not exist or the connection to the Device Data Hub was lost.
+  /// @example    const [msg, err] = datahub.wait(sub, 5000);
+  ///             if (err) throw new Error(err.message);
+  ///             if (msg) log.info(msg.topic, JSON.parse(msg.data));
+  wait: func(sub: u32, ms: u32) -> result<option<message>, error>;
+
+  /// Ends a subscription and discards its queued messages.
+  ///
+  /// @param sub  Subscription id from datahub.subscribe.
+  /// @error      The subscription does not exist.
+  /// @example    const err = datahub.unsubscribe(sub);
+  unsubscribe: func(sub: u32) -> result<_, error>;
+
+  /// Opens a writer for one of the app's own topics, so the script can publish messages on it.
+  ///
+  /// The device lets an app publish only below its own name, "acap.microapp.", and on AXIS OS 12
+  /// only on the topics that the app's manifest names. There are sixteen of them:
+  /// "acap.microapp.topic1" to "acap.microapp.topic16". Pick one per kind of message. The topic
+  /// is created when its first writer opens and removed when its last writer closes or the run
+  /// ends. A run can hold 16 writers, and all of them close with the run.
+  ///
+  /// @param topic  Topic name, "acap.microapp.topic1" to "acap.microapp.topic16".
+  /// @error        The name is not one of the app's own topics, or the device refuses to create it.
+  /// @example      const [out, err] = datahub.writer("acap.microapp.topic1");
+  ///               if (err) throw new Error(err.message);
+  writer: func(topic: string) -> result<u32, error>;
+
+  /// Publishes one message on the topic of a writer.
+  ///
+  /// The message reaches every subscription to the topic: in this script and in every other
+  /// app on the device that may read the topic. It is not stored: a subscription that starts
+  /// later does not get it.
+  ///
+  /// @param writer  Writer id from datahub.writer.
+  /// @param data    The payload, a JSON object as text: JSON.stringify({ ... }).
+  /// @error         The writer does not exist, the text is not a JSON object or the device refuses it.
+  /// @example       const err = datahub.publish(out, JSON.stringify({ text: "hello", count: 1 }));
+  ///                if (err) log.error(err.message);
+  publish: func(writer: u32, data: string) -> result<_, error>;
+
+  /// Closes a writer. The topic is removed when this was its last writer.
+  ///
+  /// @param writer  Writer id from datahub.writer.
+  /// @error         The writer does not exist or the device could not remove the topic.
+  /// @example       const err = datahub.close(out);
+  close: func(writer: u32) -> result<_, error>;
+}

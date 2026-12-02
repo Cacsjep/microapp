@@ -1,0 +1,11 @@
+node_modules
+dist
+target
+build
+camera.env
+.env
+.env.local
+*.eap
+app/microapp
+website/.astro
+.ci

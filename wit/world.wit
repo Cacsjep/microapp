@@ -1,0 +1,48 @@
+package host:engine@0.1.0;
+
+/// The script engine as the host sees it: it imports the binding packages and exports one call
+/// that runs a script. This package is not shown in the editor.
+world script-engine {
+  import host:param/params@0.1.0;
+  import host:log/log@0.1.0;
+  import host:vapix/http@0.1.0;
+  import host:storage/storages@0.1.0;
+  import host:overlay/overlays@0.1.0;
+  import host:datahub/hub@0.1.0;
+  import host:event/events@0.1.0;
+  import host:vdo/video@0.1.0;
+  import host:kv/store@0.1.0;
+  import host:files/user-files@0.1.0;
+  import host:http/client@0.1.0;
+  // One import line per binding package.
+
+  /// Blocks for up to `ms` milliseconds and returns early when the run is being stopped. Behind
+  /// `sleep(ms)` in a script and the wait between timers (setTimeout, setInterval).
+  import sleep: func(ms: u32);
+
+  /// One script file. The engine has no file access: the host hands it every file a run may import.
+  record source-file {
+    /// Path from the root of the files, with "/" between folders, for example "lib/util.js".
+    path: string,
+    /// The file's text.
+    text: string,
+  }
+
+  /// An uncaught error of the script.
+  record script-error {
+    /// Error name and message, for example "ReferenceError: x is not defined".
+    message: string,
+    /// The file the error is in, when known.
+    file: option<string>,
+    /// Line in that file, starting at 1, when known.
+    line: option<u32>,
+    /// Column in that file, starting at 1, when known.
+    column: option<u32>,
+  }
+
+  /// Runs the file `entry` as an ES module in a fresh engine and returns when it, its pending
+  /// jobs and its timers have finished. `files` holds every script file, so imports between them
+  /// work. `packages` names the binding packages this device has (for example "param"); the
+  /// global object of any other package is not created.
+  export run: func(entry: string, files: list<source-file>, packages: list<string>) -> result<_, script-error>;
+}

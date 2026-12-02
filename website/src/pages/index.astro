@@ -1,0 +1,205 @@
+---
+import Base from '../layouts/Base.astro';
+import Icon from '../components/Icon.astro';
+import { assetFor, latestRelease, releasePage, repo, repoUrl, targets } from '../lib/release';
+
+const release = await latestRelease();
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const mb = (n?: number) => (n ? `${(n / 1e6).toFixed(1)} MB` : '');
+
+const features = [
+	{ icon: 'mdiCodeBraces', title: 'An editor on the camera', sub: 'Completion, type checks and docs for every call, in the browser.' },
+	{ icon: 'mdiPlay', title: 'Press Run', sub: 'The script runs on the camera at once. Stop ends it.' },
+	{ icon: 'mdiShieldLockOutline', title: 'In a sandbox', sub: 'A script reaches the device only through the packages, with a memory limit.' },
+	{ icon: 'mdiCctv', title: 'Live view beside the code', sub: 'See what a script draws into the video while it runs.' },
+	{ icon: 'mdiRestart', title: 'Background scripts', sub: 'Up to four keep running without the editor and start with the camera.' },
+	{ icon: 'mdiFileTreeOutline', title: 'Files and imports', sub: 'Scripts are ES modules kept on the camera. They import each other.' },
+] as const;
+
+const packages = [
+	['param', 'read and write parameters'],
+	['vapix', "call the camera's own HTTP API"],
+	['overlay', 'draw text, boxes and lines into the video'],
+	['vdo', 'save snapshots, read the brightness'],
+	['event', 'declare, send and subscribe to events'],
+	['datahub', 'subscribe and publish on the Device Data Hub'],
+	['storage', 'files on the SD card or network share'],
+	['http', 'call other hosts over HTTP and HTTPS'],
+	['kv', 'keep small values between runs'],
+	['files', 'read your own files, write under data/'],
+	['log', 'write to the output pane'],
+	['std/…', 'libraries: vapix, time, recordings, xml, csv, encoding, test'],
+];
+
+const shots = [
+	{ src: 'docs.png', title: 'Docs and live view', sub: 'Every package and library, searchable, beside the code.' },
+	{ src: 'examples.png', title: 'Examples', sub: 'One or more for every package. A click makes it a file of your own.' },
+];
+---
+<Base title="Micro Apps - write JavaScript on an Axis camera" description="An ACAP that puts a code editor on an Axis camera: write JavaScript in the browser, press Run, and the script runs on the camera in a sandbox.">
+	<section class="hero">
+		<p class="kicker">ACAP for Axis cameras · AXIS OS 12 · aarch64</p>
+		<h1>Write a script.<br />Run it on the camera.</h1>
+		<p class="lead">
+			Micro Apps puts a code editor on an Axis camera. You write JavaScript in the browser, press Run, and the
+			script runs on the camera in a sandbox: read parameters, call VAPIX, react to events, draw into the video.
+			No toolchain, no deploy.
+		</p>
+		<div class="actions">
+			<a class="pill primary" href="#download"><Icon name="mdiDownload" />Download{release.version && ` ${release.version}`}</a>
+			<a class="pill" href={repoUrl}><Icon name="mdiGithub" />Source</a>
+		</div>
+	</section>
+
+	<figure class="shot wide">
+		<img src={`${base}screens/editor.png`} alt="The editor with a script running and the live view beside it" width="1476" height="761" />
+		<figcaption><b>Advent of Code 2026, day 1,</b> solved on a camera and drawn into its own video.</figcaption>
+	</figure>
+
+	<h2 class="cap">What it does</h2>
+	<div class="group features">
+		{features.map((f) => (
+			<div class="strip">
+				<span class="go"><Icon name={f.icon} /></span>
+				<span class="grow"><span class="title">{f.title}</span><span class="sub">{f.sub}</span></span>
+			</div>
+		))}
+	</div>
+
+	<h2 class="cap">A script</h2>
+	<div class="split">
+		<pre class="code"><span class="k">const</span> [model, err] = param.<span class="f">get</span>(<span class="s">"root.Brand.ProdShortName"</span>);
+<span class="k">if</span> (err) <span class="k">throw new</span> Error(err.message);
+
+<span class="k">const</span> [id] = overlay.<span class="f">add</span>(<span class="n">0.03</span>, <span class="n">0.05</span>, <span class="n">520</span>, <span class="n">90</span>);
+<span class="k">while</span> (<span class="k">true</span>) &#123;
+  overlay.<span class="f">clear</span>(id);
+  overlay.<span class="f">rect</span>(id, <span class="n">0</span>, <span class="n">0</span>, <span class="n">520</span>, <span class="n">90</span>, <span class="s">"#000000aa"</span>, <span class="n">0</span>);
+  overlay.<span class="f">text</span>(id, <span class="n">16</span>, <span class="n">18</span>, model + <span class="s">"  "</span> + <span class="k">new</span> Date().<span class="f">toLocaleTimeString</span>(), <span class="n">36</span>, <span class="s">"#ffffff"</span>);
+  overlay.<span class="f">show</span>(id);
+  <span class="f">sleep</span>(<span class="n">1000</span>);
+&#125;</pre>
+		<div class="say">
+			<p>A call that can fail returns the value and the error together and never throws. The editor knows it: use the value before checking <code>err</code> and it is underlined.</p>
+			<p>What a script made is cleaned up when it ends: the overlay goes, subscriptions close.</p>
+			<p>The full docs are in the app, beside the code. F1 opens them at the function under the cursor.</p>
+		</div>
+	</div>
+
+	<h2 class="cap">Packages</h2>
+	<div class="group pkgs">
+		{packages.map(([name, sub]) => (
+			<div class="strip small"><code>{name}</code><span class="sub">{sub}</span></div>
+		))}
+	</div>
+	<p class="note">A camera without one of the device's libraries still runs the app, only without that package.</p>
+
+	<h2 class="cap">Looks like this</h2>
+	<div class="shots">
+		{shots.map((s) => (
+			<figure class="shot">
+				<img src={`${base}screens/${s.src}`} alt={s.title} width="1476" height="761" loading="lazy" />
+				<figcaption><b>{s.title}</b> {s.sub}</figcaption>
+			</figure>
+		))}
+	</div>
+
+	<h2 class="cap" id="download">Download</h2>
+	<div class="group" data-release={repo}>
+		{targets.map((t) => {
+			const a = assetFor(release.assets, t.arch);
+			return (
+				<div class="strip dl" data-arch={t.arch}>
+					<span class="go"><Icon name="mdiChip" /></span>
+					<span class="grow">
+						<span class="title">{t.arch} <span class="badge" data-signed hidden={!a?.signed}>Signed</span></span>
+						<span class="sub">{t.title} · {t.note}</span>
+					</span>
+					<span class="meta" data-meta>{a ? `${release.version} · ${mb(a.size)}` : ''}</span>
+					<a class="pill primary" data-link href={a?.browser_download_url ?? releasePage}>
+						<Icon name="mdiDownload" /><span data-label>{a ? '.eap' : 'Releases'}</span>
+					</a>
+				</div>
+			);
+		})}
+	</div>
+	<p class="note" data-none hidden={release.assets.length > 0}>
+		There is no release yet. Build it from the <a href={repoUrl}>source</a>: <code>.\build.ps1</code>.
+	</p>
+
+	<h2 class="cap">Install</h2>
+	<ol class="group steps">
+		<li class="strip"><span class="go num">1</span><span class="grow"><span class="title">Install the .eap</span><span class="sub">In the camera's web interface under Apps, Add app. An unsigned build needs "Allow unsigned apps".</span></span></li>
+		<li class="strip"><span class="go num">2</span><span class="grow"><span class="title">Open it</span><span class="sub">Start the app and click Open, or go to <code>https://&lt;camera&gt;/local/microapp/ui/</code> as an administrator.</span></span></li>
+		<li class="strip"><span class="go num">3</span><span class="grow"><span class="title">Start from an example</span><span class="sub">The Examples button lists one or more for every package. Pick one and press Run.</span></span></li>
+	</ol>
+
+	<footer class="foot">
+		<span>Open source under the MIT licence · <a href={repoUrl}>GitHub</a> · <a href={`${repoUrl}/blob/master/app/LICENSE`}>Licences</a></span>
+		<span>Scripts run with the rights of the app. Only administrators of the camera can open the editor.</span>
+		<span>Axis, AXIS OS and ACAP are trademarks of Axis AB. Micro Apps is not made by Axis.</span>
+	</footer>
+</Base>
+
+<script>
+	// The latest release again in the browser, so a new release shows without a rebuild of the site.
+	const box = document.querySelector<HTMLElement>('[data-release]');
+	const repo = box?.dataset.release;
+	if (box && repo) {
+		fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } })
+			.then((r) => (r.ok ? r.json() : null))
+			.then((r) => {
+				if (!r?.assets?.length) return;
+				for (const row of box.querySelectorAll<HTMLElement>('[data-arch]')) {
+					const arch = row.dataset.arch!;
+					const signed = r.assets.find((a: any) => new RegExp(`_${arch}_signed\\.eap$`, 'i').test(a.name));
+					const asset = signed ?? r.assets.find((a: any) => new RegExp(`_${arch}\\.eap$`, 'i').test(a.name));
+					if (!asset) continue;
+					row.querySelector<HTMLAnchorElement>('[data-link]')!.href = asset.browser_download_url;
+					row.querySelector('[data-label]')!.textContent = '.eap';
+					row.querySelector('[data-meta]')!.textContent = `${r.tag_name} · ${(asset.size / 1e6).toFixed(1)} MB`;
+					row.querySelector<HTMLElement>('[data-signed]')!.hidden = !signed;
+				}
+				document.querySelector<HTMLElement>('[data-none]')!.hidden = true;
+			})
+			.catch(() => undefined);
+	}
+</script>
+
+<style>
+	.hero { padding: 40px 4px 8px; }
+	.kicker { margin: 0 0 14px; color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+	h1 { font-size: clamp(32px, 5.2vw, 56px); line-height: 1.05; font-weight: 700; }
+	.lead { max-width: 660px; margin: 18px 0 0; color: var(--sec); font-size: 18px; line-height: 1.5; }
+	.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+	.shot { margin: 0; }
+	.shot.wide { margin-top: 40px; }
+	.shot img { display: block; width: 100%; height: auto; border-radius: var(--r); box-shadow: 0 0 0 1px var(--sep); background: #000; }
+	.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+	.shot figcaption { margin-top: 10px; color: var(--sec); font-size: 14px; }
+	.shot figcaption b { color: var(--text); font-weight: 600; }
+	.features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+	.split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+	pre.code { margin: 0; padding: 18px 20px; border-radius: var(--r); background: var(--strip); font: 13px/1.6 ui-monospace, SFMono-Regular, 'Cascadia Mono', Consolas, monospace; overflow-x: auto; }
+	.code .k { color: var(--orange); } .code .s { color: #ffd75c; } .code .n, .code .f { color: #64d2ff; }
+	.say p { margin: 0 0 12px; color: var(--sec); line-height: 1.5; }
+	.pkgs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+	.strip.small { min-height: 44px; padding: 8px 14px; gap: 10px; }
+	.strip.small .sub { font-size: 13px; }
+	.dl .meta { color: var(--sec); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+	.dl .pill { height: 40px; }
+	.badge { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--surface); color: var(--accent); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+	.note { margin: 12px 4px 0; color: var(--sec); font-size: 14px; }
+	.steps { margin: 0; padding: 0; list-style: none; }
+	.num { color: var(--on-fill) !important; background: var(--accent) !important; font-weight: 700; }
+	.foot { display: flex; flex-direction: column; gap: 4px; margin-top: 56px; padding: 0 4px; color: var(--sec); font-size: 13px; }
+	@media (max-width: 860px) {
+		.shots, .split { grid-template-columns: minmax(0, 1fr); }
+		.features, .pkgs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	}
+	@media (max-width: 640px) {
+		.features, .pkgs { grid-template-columns: minmax(0, 1fr); }
+		.dl { flex-wrap: wrap; }
+		.dl .meta { order: 3; width: 100%; padding-left: 52px; }
+	}
+</style>

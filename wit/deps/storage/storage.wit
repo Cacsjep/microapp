@@ -1,0 +1,123 @@
+package host:storage@0.1.0;
+
+/// Edge storage: files in this app's own folder on the SD card or the network share.
+interface storages {
+  /// Why a call failed.
+  record error {
+    /// Error code. 0 to 5: from the native library. 100: no such storage. 101: storage not
+    /// available. 102: storage not writable. 103: storage full. 104: file name not allowed.
+    /// 105: too large. 106: file not found. 107: file error. 108: the run ended while waiting.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// One storage of the device and its state.
+  record disk {
+    /// Name of the storage, for example "SD_DISK" or "NetworkShare". Pass it to the other functions.
+    id: string,
+    /// True when the storage is present and can be used: a card is inserted, the share is connected.
+    available: bool,
+    /// True when files can be written.
+    writable: bool,
+    /// True when the storage is full. Nothing more can be written, files can still be removed.
+    full: bool,
+  }
+
+  /// One file in the app's folder on a storage.
+  record file {
+    /// File name relative to the app's folder, for example "notes.txt" or "logs/monday.txt".
+    name: string,
+    /// Size in bytes.
+    size: f64,
+  }
+
+  /// Lists the storages of the device and their state.
+  ///
+  /// A camera usually has two: "SD_DISK" and "NetworkShare". They are listed even when no card is
+  /// inserted and no share is connected, with `available` false.
+  ///
+  /// @error    The device could not list its storages.
+  /// @example  const [disks, err] = storage.disks();
+  disks: func() -> result<list<disk>, error>;
+
+  /// Writes a text file, replacing the file if it exists.
+  ///
+  /// Every app has its own folder on a storage, and file names are relative to it. A name can
+  /// contain folders, such as "logs/monday.txt"; they are created when missing. A name cannot be
+  /// absolute or contain "..". The first call of a storage can take a few seconds while the device
+  /// prepares the folder.
+  ///
+  /// @param id    Storage to write to, from storage.disks().
+  /// @param name  File name inside the app's folder, at most 255 characters.
+  /// @param text  The new content, at most 4 MB.
+  /// @error       The storage is missing, read-only or full, the name is not allowed or the file cannot be written.
+  /// @example     const err = storage.write("SD_DISK", "notes.txt", "hello\n");
+  write: func(id: string, name: string, text: string) -> result<_, error>;
+
+  /// Adds text to the end of a file, creating the file if it does not exist.
+  ///
+  /// @param id    Storage to write to, from storage.disks().
+  /// @param name  File name inside the app's folder.
+  /// @param text  The text to add, at most 4 MB.
+  /// @error       The storage is missing, read-only or full, the name is not allowed or the file cannot be written.
+  /// @example     const err = storage.append("SD_DISK", "logs/today.txt", "door opened\n");
+  append: func(id: string, name: string, text: string) -> result<_, error>;
+
+  /// Reads a text file.
+  ///
+  /// Bytes that are not valid UTF-8 text are replaced by the replacement character.
+  ///
+  /// @param id    Storage to read from, from storage.disks().
+  /// @param name  File name inside the app's folder.
+  /// @error       The storage is missing, the file does not exist or it is larger than 4 MB.
+  /// @example     const [text, err] = storage.read("SD_DISK", "notes.txt");
+  read: func(id: string, name: string) -> result<string, error>;
+
+  /// Lists the files in the app's folder on a storage, including those in folders, sorted by name.
+  ///
+  /// At most 1,000 files are listed.
+  ///
+  /// @param id  Storage to look at, from storage.disks().
+  /// @error     The storage is missing or its folder cannot be read.
+  /// @example   const [files, err] = storage.files("SD_DISK");
+  files: func(id: string) -> result<list<file>, error>;
+
+  /// Removes a file.
+  ///
+  /// A folder that becomes empty is removed with it. This also works when the storage is full.
+  ///
+  /// @param id    Storage to remove from, from storage.disks().
+  /// @param name  File name inside the app's folder.
+  /// @error       The storage is missing or read-only, or the file does not exist.
+  /// @example     const err = storage.remove("SD_DISK", "notes.txt");
+  remove: func(id: string, name: string) -> result<_, error>;
+
+  /// Returns the free space of a storage in bytes.
+  ///
+  /// @param id  Storage to ask, from storage.disks().
+  /// @error     The storage is missing or cannot be asked.
+  /// @example   const [bytes, err] = storage.free("SD_DISK");
+  free: func(id: string) -> result<f64, error>;
+
+  /// Reads a file as bytes, for example a picture.
+  ///
+  /// The file can be at most 4 MB. A script has 32 MB of memory: do not keep many large files at once.
+  ///
+  /// @param id    Storage to read from, from storage.disks().
+  /// @param name  File name inside the app's folder.
+  /// @error       The storage is missing, the file does not exist or it is larger than 4 MB.
+  /// @example     const [bytes, err] = storage.readBytes("SD_DISK", "snapshot.jpg");
+  read-bytes: func(id: string, name: string) -> result<list<u8>, error>;
+
+  /// Writes bytes to a file, replacing the file if it exists.
+  ///
+  /// The rules of `storage.write` apply to the name.
+  ///
+  /// @param id     Storage to write to, from storage.disks().
+  /// @param name   File name inside the app's folder, at most 255 characters.
+  /// @param bytes  The new content as a Uint8Array, at most 4 MB.
+  /// @error        The storage is missing, read-only or full, the name is not allowed or the file cannot be written.
+  /// @example      const err = storage.writeBytes("SD_DISK", "snapshot.jpg", bytes);
+  write-bytes: func(id: string, name: string, bytes: list<u8>) -> result<_, error>;
+}

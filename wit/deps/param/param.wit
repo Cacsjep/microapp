@@ -1,0 +1,32 @@
+package host:param@0.1.0;
+
+/// Device and app parameters.
+interface params {
+  /// Why a call failed.
+  record error {
+    /// Error code from the native library.
+    code: u32,
+    /// Readable message from the native library.
+    message: string,
+  }
+
+  /// Reads a parameter.
+  ///
+  /// A short name such as "Greeting" is a parameter of this app. A full path that starts with
+  /// "root." reaches any parameter of the device.
+  ///
+  /// @param name  Parameter name, for example "root.Brand.ProdShortName".
+  /// @error       The parameter does not exist or cannot be read.
+  /// @example     const [model, err] = param.get("root.Brand.ProdShortName");
+  get: func(name: string) -> result<string, error>;
+
+  /// Writes a parameter.
+  ///
+  /// The device applies the new value before the call returns.
+  ///
+  /// @param name   Parameter name.
+  /// @param value  New value, always passed as text.
+  /// @error        The parameter does not exist or is not writable.
+  /// @example      const err = param.set("Greeting", "hello");
+  set: func(name: string, value: string) -> result<_, error>;
+}

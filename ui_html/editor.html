@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Micro App Host · UI draft</title>
+<!--
+  UI draft for the goal 1 editor page, in the design language of G:\cameravms (NAVE):
+  one black page, surfaces with controls in notches cut from their edges, strips for lists, one yellow accent.
+  Draft only: Monaco comes from a CDN here (the ACAP will serve it itself) and scripts run in the browser
+  against fake parameters instead of on the camera.
+-->
+<style>
+:root {
+  --bg: #000; --surface: #1c1c1e; --surface-hover: #2c2c2e; --panel: #09090a; --group: #141416; --group-hover: #1c1c1f;
+  --sep: #26262a; --field: #141416; --label: #0c0c0c; --strip: #0c0c0c; --strip-hover: #141416;
+  --text: #fff; --sec: #a1a1a8; --on-bg: #fff; --on-fg: #000;
+  --accent: #ffcc33; --fill: #ffcc33; --on-fill: #000; --orange: #ff9f0a; --red: #ff6961; --blue: #64d2ff;
+  --gap: 12px; --inset: 5px; --r: 14px;
+  --mono: ui-monospace, 'SF Mono', 'Cascadia Mono', 'Cascadia Code', Consolas, 'Liberation Mono', monospace;
+  color-scheme: dark;
+}
+:root[data-theme='light'] {
+  --bg: #e9e9ee; --surface: #fff; --surface-hover: #f4f4f7; --panel: #f4f4f7; --group: #fff; --group-hover: #f0f0f4;
+  --sep: #dedee3; --field: #fff; --label: #fff; --strip: #fff; --strip-hover: #f0f0f4;
+  --text: #000; --sec: #636368; --on-bg: #1c1c1e; --on-fg: #fff;
+  --accent: #8a6500; --orange: #a84e00; --red: #c4001a; --blue: #0058b8;
+  color-scheme: light;
+}
+html, body { height: 100%; margin: 0; background: var(--bg); }
+body {
+  font: 15px/1.3 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', 'Helvetica Neue', system-ui, sans-serif;
+  letter-spacing: -0.01em; color: var(--text); -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+}
+button, input { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+button:disabled { cursor: default; opacity: 0.4; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.mono { font-family: var(--mono); letter-spacing: 0; }
+
+/* Page: editor over output on the left, docs panel on the right when asked for. */
+.screen { height: 100%; box-sizing: border-box; padding: var(--gap); display: flex; gap: var(--gap); overflow: hidden; }
+.work { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.pane { position: relative; min-height: 0; display: flex; flex-direction: column; }
+.surface { flex: 1; min-height: 0; background: var(--panel); border-radius: var(--r); overflow: hidden; position: relative; }
+.pane.editor { flex: 1; min-height: 120px; }
+.pane.output { flex: none; height: 30%; min-height: 96px; }
+.split { flex: none; height: var(--gap); cursor: row-resize; touch-action: none; }
+.pane.docs { flex: none; width: min(300px, 36vw); }
+
+/* Notches: the page colour cut into a surface's edge, with inverted corners where the surface flows around. */
+.notch { --pr: 22px; position: absolute; z-index: 5; display: flex; gap: 8px; background: var(--bg); }
+.notch::before, .notch::after { content: ''; position: absolute; width: 14px; height: 14px; pointer-events: none; }
+.notch.tr { top: 0; right: 0; padding: 0 0 var(--inset) var(--inset); border-bottom-left-radius: calc(var(--pr) + var(--inset)); }
+.notch.tr::before { top: 0; left: -14px; background: radial-gradient(circle at 0 100%, transparent 13.5px, var(--bg) 14px); }
+.notch.tr::after { top: 100%; right: 0; background: radial-gradient(circle at 0 100%, transparent 13.5px, var(--bg) 14px); }
+.notch.bc { bottom: 0; left: 0; right: 0; margin: 0 auto; width: fit-content; padding: var(--inset) var(--inset) 0; border-radius: calc(var(--pr) + var(--inset)) calc(var(--pr) + var(--inset)) 0 0; }
+.notch.bc::before { bottom: 0; left: -14px; background: radial-gradient(circle at 0 0, transparent 13.5px, var(--bg) 14px); }
+.notch.bc::after { bottom: 0; right: -14px; background: radial-gradient(circle at 100% 0, transparent 13.5px, var(--bg) 14px); }
+.notch.sm { --pr: 18px; }
+
+.pill {
+  height: 44px; min-width: 44px; box-sizing: border-box; padding: 0 20px; border-radius: 22px; background: var(--surface);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; white-space: nowrap;
+  transition: background 0.15s, transform 0.15s;
+}
+.pill:hover:not(:disabled) { background: var(--surface-hover); }
+.pill:active:not(:disabled) { transform: scale(0.96); }
+.pill.icon { padding: 0; width: 44px; }
+.pill.lead { padding-left: 14px; }
+.pill.primary { background: var(--fill); color: var(--on-fill); }
+.pill.primary:hover:not(:disabled) { background: #ffd75c; }
+.pill.danger, .pill.danger:hover:not(:disabled) { background: #c4001a; color: #fff; }
+.pill.on, .pill.on:hover:not(:disabled) { background: var(--on-bg); color: var(--on-fg); }
+.pill.small { height: 36px; min-width: 36px; padding: 0 14px 0 12px; border-radius: 18px; font-size: 13px; background: var(--group); }
+.pill.small:hover:not(:disabled) { background: var(--group-hover); }
+.pill.small.icon { padding: 0; width: 36px; }
+.pill.run { min-width: 112px; }
+a.pill { color: inherit; text-decoration: none; }
+/* Secondary controls in notches are small, so the code keeps the room. Run stays the one big control. */
+.pill.tiny { height: 28px; min-width: 28px; padding: 0 12px 0 9px; border-radius: 14px; gap: 6px; font-size: 12px; }
+.pill.tiny.icon { padding: 0; width: 28px; }
+.pill.tiny svg { width: 16px; height: 16px; }
+.notch.xs { --pr: 14px; gap: 5px; }
+/* Tooltip: a small dark pill in the same family as the buttons. */
+.tip {
+  position: fixed; top: 0; left: 0; z-index: 100; max-width: min(340px, calc(100vw - 16px)); box-sizing: border-box; padding: 7px 12px; border-radius: 12px;
+  background: var(--surface); color: var(--text); font-size: 12px; font-weight: 500; line-height: 1.35;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--sep);
+  pointer-events: none; opacity: 0; transform: translateY(3px); transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.tip.on { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .tip { transition: none; } }
+svg { flex: none; }
+
+/* Editor */
+#code { position: absolute; inset: 0; }
+#plain {
+  position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 16px 20px 64px; border: 0; outline: none; resize: none;
+  background: none; color: var(--text); font: 14px/1.5 var(--mono); tab-size: 2;
+}
+.state { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; color: var(--sec); pointer-events: none; }
+.spin { animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.notice { position: absolute; left: 16px; bottom: 14px; z-index: 4; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sec); max-width: calc(50% - 90px); }
+.notice svg { color: var(--orange); }
+/* Monaco's floating lists and cards, pulled into the family: dark sheets with round corners. */
+.monaco-editor .suggest-widget, .monaco-editor .suggest-details, .monaco-editor .monaco-hover, .monaco-editor .parameter-hints-widget {
+  border: 0 !important; border-radius: 12px !important; overflow: hidden; background: var(--surface) !important; color: var(--text) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--sep) !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 12px !important; font-weight: 500; line-height: 1.35 !important; letter-spacing: 0;
+}
+.monaco-editor .suggest-widget .monaco-list-row { border-radius: 8px; }
+.monaco-editor .suggest-widget .monaco-list-row .monaco-highlighted-label, .monaco-editor .suggest-widget .details-label,
+.monaco-editor .suggest-details .type, .monaco-editor .monaco-hover code, .monaco-editor .monaco-hover .monaco-tokenized-source,
+.monaco-editor .parameter-hints-widget .signature, .monaco-editor .parameter-hints-widget code, .monaco-editor .suggest-details code {
+  font-family: var(--mono) !important; font-size: 12px !important; font-weight: 400;
+}
+.monaco-editor .suggest-details .docs, .monaco-editor .monaco-hover .markdown-hover, .monaco-editor .parameter-hints-widget .docs { color: var(--sec); font-weight: 400; }
+.monaco-editor .suggest-details p, .monaco-editor .monaco-hover p { margin: 4px 0; }
+.monaco-editor .monaco-hover .hover-row.status-bar, .monaco-editor .suggest-widget .suggest-status-bar { background: none !important; border-color: var(--sep) !important; }
+.monaco-editor .monaco-hover hr { border-color: var(--sep) !important; }
+.monaco-editor .monaco-hover a, .monaco-editor .suggest-details a { color: var(--accent) !important; }
+/* Every other floating part of the editor is the same sheet: right-click menu, command list, find box, rename field. */
+.monaco-menu-container, .quick-input-widget, .monaco-editor .find-widget, .monaco-editor .rename-box, .monaco-editor .peekview-widget {
+  border: 0 !important; border-radius: 12px !important; overflow: hidden; background: var(--surface) !important; color: var(--text) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--sep) !important;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif !important;
+  font-size: 12px !important; font-weight: 500; letter-spacing: 0;
+}
+.monaco-menu-container .monaco-scrollable-element { border-radius: 12px !important; box-shadow: none !important; outline: 0 !important; }
+.monaco-menu { background: none !important; font: inherit !important; }
+.monaco-menu .monaco-action-bar.vertical { padding: 5px !important; }
+.monaco-menu .monaco-action-bar.vertical .action-menu-item { height: 26px !important; border-radius: 8px; border: 0 !important; outline: 0 !important; }
+.monaco-menu .monaco-action-bar.vertical .action-label { padding: 0 12px !important; font-size: 12px !important; line-height: 26px; }
+.monaco-menu .monaco-action-bar.vertical .keybinding { padding: 0 12px !important; font-size: 11px !important; line-height: 26px; color: var(--sec); }
+.monaco-menu .monaco-action-bar.vertical .action-label.separator { margin: 4px 8px !important; padding: 0 !important; border-bottom-color: var(--sep) !important; }
+.quick-input-widget { padding: 5px !important; }
+.quick-input-widget .quick-input-titlebar, .quick-input-widget .quick-input-header, .quick-input-widget .quick-input-list { background: none !important; }
+.quick-input-widget .monaco-inputbox, .monaco-editor .find-widget .monaco-inputbox, .monaco-editor .rename-box .rename-input {
+  border: 0 !important; border-radius: 8px !important; background: var(--field) !important; font-size: 12px !important;
+}
+.quick-input-widget .monaco-inputbox input, .monaco-editor .find-widget .monaco-inputbox input, .monaco-editor .find-widget .monaco-inputbox textarea { font-size: 12px !important; }
+.quick-input-widget .monaco-list-row { border-radius: 8px; font-size: 12px; }
+.quick-input-widget .monaco-keybinding > .monaco-keybinding-key { border: 0 !important; box-shadow: none !important; background: var(--surface-hover) !important; color: var(--sec) !important; font-size: 11px; }
+/* The find box opens under the Docs notch, not behind it. */
+.monaco-editor .find-widget { top: 40px !important; right: 12px !important; padding: 2px 4px; }
+.monaco-editor .find-widget:not(.visible) { opacity: 0; pointer-events: none; }
+.monaco-editor .find-widget .monaco-sash { display: none; }
+.quick-input-widget .monaco-inputbox, .monaco-editor .find-widget .monaco-inputbox { outline: 0 !important; }
+.quick-input-widget .monaco-inputbox.synthetic-focus, .monaco-editor .find-widget .monaco-inputbox.synthetic-focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.quick-input-widget ::selection, .monaco-editor .find-widget ::selection, .monaco-editor .rename-box ::selection, .search ::selection { background: rgba(255, 204, 51, 0.4); color: inherit; }
+.monaco-editor, .monaco-editor .overflow-guard { border-radius: var(--r); }
+
+/* Output: time, level, text. Levels differ by text colour only. */
+.lines { position: absolute; inset: 0; overflow-y: auto; padding: 12px 16px; font: 13px/1.55 var(--mono); }
+.ln { display: flex; gap: 14px; white-space: pre-wrap; word-break: break-word; }
+.ln .t { flex: none; color: var(--sec); opacity: 0.7; font-variant-numeric: tabular-nums; }
+.ln .lv { flex: none; width: 5ch; color: var(--sec); }
+.ln .tx { flex: 1; min-width: 0; }
+.ln.debug .tx { color: var(--sec); }
+.ln.warn .tx, .ln.warn .lv { color: var(--orange); }
+.ln.error .tx, .ln.error .lv { color: var(--red); }
+.ln.end { margin-top: 6px; color: var(--sec); font-family: inherit; }
+.ln.end.bad { color: var(--red); }
+.ln.end.cut { color: var(--orange); }
+.ln.end button { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ln.busy { align-items: center; gap: 8px; margin-top: 6px; color: var(--sec); }
+
+/* Docs panel */
+.docs .scroll { position: absolute; inset: 0; overflow-y: auto; }
+.docs main { padding: 0 12px 32px; display: flex; flex-direction: column; gap: 18px; }
+.search { position: sticky; top: 0; z-index: 2; margin: 0 -12px; padding: 5px 59px 8px 12px; background: var(--panel); }
+.search label { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-radius: 22px; background: var(--field); color: var(--sec); }
+.search label:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: none; color: var(--text); }
+.search input::placeholder { color: var(--sec); }
+.cap { margin: 0 0 -10px; padding: 0 2px; font-size: 13px; font-weight: 400; color: var(--sec); }
+.caprow { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -10px; padding: 0 2px; }
+.caprow .cap { margin: 0; }
+.pkg { display: flex; align-items: baseline; gap: 8px; margin: 0 0 -10px; padding: 0 2px; }
+.pkg b { font: 600 15px var(--mono); }
+.pkg span { font-size: 13px; font-weight: 400; color: var(--sec); }
+.group { display: flex; flex-direction: column; gap: 4px; }
+.row {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; box-sizing: border-box; padding: 8px 16px;
+  border-radius: var(--r); background: var(--label); text-align: left; overflow: hidden;
+}
+button.row { background: var(--strip); padding-right: 62px; transition: background 0.15s; }
+button.row:hover { background: var(--strip-hover); }
+.grow { flex: 1; min-width: 0; }
+.title { display: block; font-weight: 600; color: var(--text); }
+.sub { display: block; font-size: 13px; line-height: 1.4; color: var(--sec); }
+.val { flex: none; font-size: 13px; color: var(--sec); }
+.cut { position: absolute; top: 0; bottom: 0; right: 0; display: flex; align-items: center; padding: 0 5px; background: var(--panel); border-radius: 24px 0 0 24px; }
+.cut .go { display: flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 19px; background: var(--group); color: var(--sec); transition: background 0.15s; }
+button.row:hover .go { background: var(--group-hover); }
+.fn-name { margin: 0; padding: 0 2px; font: 700 22px var(--mono); letter-spacing: -0.02em; word-break: break-all; }
+.lead-text { margin: -8px 0 0; padding: 0 2px; line-height: 1.45; }
+.body-text { margin: -8px 0 0; padding: 0 2px; font-size: 14px; line-height: 1.45; color: var(--sec); }
+pre.code { margin: 0; padding: 12px 16px; border-radius: var(--r); background: var(--label); font: 13px/1.55 var(--mono); white-space: pre-wrap; word-break: break-word; }
+code { font: 0.93em var(--mono); padding: 1px 5px; border-radius: 6px; background: var(--group); color: var(--text); }
+.head { display: flex; align-items: center; gap: 8px; }
+.head .pill { margin-right: auto; }
+.empty { margin: 0; padding: 32px 12px; text-align: center; color: var(--sec); }
+/* Code colours in the docs: the editor's own palette, plus function names and types. */
+:root { --tk-str: #ffd75c; --tk-fn: #64d2ff; --tk-type: #7ee0b0; }
+:root[data-theme='light'] { --tk-str: #8a6500; --tk-fn: #0058b8; --tk-type: #1a7f4b; }
+.k { color: var(--orange); } .s { color: var(--tk-str); } .c, .p { color: var(--sec); } .n, .fn { color: var(--tk-fn); } .ty { color: var(--tk-type); }
+/* The docs panel is a reference beside the code, so it is set smaller and tighter than a form. */
+.docs main { padding: 0 8px 20px; gap: 12px; font-size: 12px; }
+.docs .search { margin: 0 -8px; padding: 5px 41px 4px 8px; }
+.docs .search label { height: 30px; padding: 0 10px; border-radius: 15px; font-size: 12px; }
+.docs .row { min-height: 36px; padding: 5px 10px; gap: 8px; border-radius: 10px; }
+.docs button.row { padding-right: 40px; }
+.docs .title { font-weight: 500; font-size: 12px; }
+.docs .sub { font-size: 11px; line-height: 1.35; }
+.docs .val { font-size: 11px; }
+.docs .cut { padding: 0 4px; border-radius: 17px 0 0 17px; }
+.docs .cut .go { width: 26px; height: 26px; border-radius: 13px; }
+.docs .cut .go svg { width: 16px; height: 16px; }
+.docs .pkg b { font-size: 12px; }
+.docs .pkg, .docs .cap, .docs .caprow { margin-bottom: -6px; }
+.docs .pkg span, .docs .cap { font-size: 11px; }
+.docs .fn-name { font-size: 15px; font-weight: 600; }
+.docs .lead-text, .docs .body-text { font-size: 12px; margin-top: -6px; }
+.docs pre.code { padding: 8px 10px; border-radius: 10px; font-size: 11.5px; }
+.docs .pill.small { height: 30px; min-width: 30px; font-size: 12px; }
+.docs .head .pill.small.icon { width: 30px; }
+.docs code { padding: 1px 4px; border-radius: 5px; }
+
+@media (max-width: 860px) {
+  .pane.docs { position: fixed; inset: var(--gap); width: auto; z-index: 20; }
+  .notice { max-width: none; bottom: 60px; }
+}
+@media (prefers-reduced-motion: reduce) { .pill, .row, .go { transition: none; } .spin { animation-duration: 2s; } }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="work">
+    <section class="pane editor" aria-label="Script">
+      <div class="surface">
+        <div id="code"></div>
+        <textarea id="plain" spellcheck="false" hidden aria-label="Script"></textarea>
+        <div class="state" id="loading"><svg class="spin" width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12,4V2A10,10 0 0,0 2,12H4A8,8 0 0,1 12,4Z"/></svg>Loading editor…</div>
+        <div class="notice" id="notice" hidden><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M12,2L1,21H23M12,6L19.53,19H4.47M11,10V14H13V10M11,16V18H13V16"/></svg><span>The code editor could not load, so this is a plain text field. On the camera the editor is served by the app itself.</span></div>
+      </div>
+      <div class="notch tr xs">
+        <button class="pill tiny" id="docsBtn" aria-pressed="false" data-tip="Docs. F1 opens them at the function under the cursor."><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.5C10.65 20.65 8.2 20 6.5 20C4.85 20 3.15 20.3 1.75 21.05C1.65 21.1 1.6 21.1 1.5 21.1C1.25 21.1 1 20.85 1 20.6V6C1.6 5.55 2.25 5.25 3 5C4.11 4.65 5.33 4.5 6.5 4.5C8.45 4.5 10.55 4.9 12 6C13.45 4.9 15.55 4.5 17.5 4.5C18.67 4.5 19.89 4.65 21 5C21.75 5.25 22.4 5.55 23 6V20.6C23 20.85 22.75 21.1 22.5 21.1C22.4 21.1 22.35 21.1 22.25 21.05C20.85 20.3 19.15 20 17.5 20C15.8 20 13.35 20.65 12 21.5M11 7.5C9.64 6.9 7.84 6.5 6.5 6.5C5.3 6.5 4.1 6.65 3 7V18.5C4.1 18.15 5.3 18 6.5 18C7.84 18 9.64 18.4 11 19V7.5M13 19C14.36 18.4 16.16 18 17.5 18C18.7 18 19.9 18.15 21 18.5V7C19.9 6.65 18.7 6.5 17.5 6.5C16.16 6.5 14.36 6.9 13 7.5V19Z"/></svg>Docs</button>
+        <button class="pill tiny icon" id="themeBtn" aria-label="Light or dark"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M7.5,2C5.71,3.15 4.5,5.18 4.5,7.5C4.5,9.82 5.71,11.85 7.53,13C4.46,13 2,10.54 2,7.5A5.5,5.5 0 0,1 7.5,2M19.07,3.5L20.5,4.93L4.93,20.5L3.5,19.07L19.07,3.5M12.89,5.93L11.41,5L9.97,6L10.39,4.3L9,3.24L10.75,3.12L11.33,1.47L12,3.1L13.73,3.13L12.38,4.26L12.89,5.93M9.59,9.54L8.43,8.81L7.31,9.59L7.65,8.27L6.56,7.44L7.92,7.35L8.37,6.06L8.88,7.33L10.24,7.36L9.19,8.23L9.59,9.54M19,13.5A5.5,5.5 0 0,1 13.5,19C12.28,19 11.15,18.6 10.24,17.93L17.93,10.24C18.6,11.15 19,12.28 19,13.5M14.6,20.08L17.37,18.93L17.13,22.28L14.6,20.08M18.93,17.38L20.08,14.61L22.28,17.15L18.93,17.38M20.08,12.42L18.94,9.64L22.28,9.88L20.08,12.42M9.63,18.93L12.4,20.08L9.87,22.27L9.63,18.93Z"/></svg></button>
+      </div>
+      <div class="notch bc">
+        <button class="pill primary lead run" id="runBtn" data-tip="Ctrl+Enter"></button>
+      </div>
+    </section>
+
+    <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Resize output" tabindex="-1"></div>
+
+    <section class="pane output" id="outPane" aria-label="Output">
+      <div class="surface">
+        <div class="lines" id="lines" role="log" aria-live="polite"></div>
+        <div class="state" id="outEmpty">Press Run or Ctrl+Enter</div>
+      </div>
+      <div class="notch tr xs">
+        <button class="pill tiny icon" id="clearBtn" aria-label="Clear output" disabled><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M5,13H19V11H5M3,17H17V15H3M7,7V9H21V7"/></svg></button>
+      </div>
+    </section>
+  </div>
+
+  <aside class="pane docs" id="docs" aria-label="Docs" hidden>
+    <div class="surface"><div class="scroll" id="docsScroll"><main id="docsMain"></main></div></div>
+    <div class="notch tr xs">
+      <button class="pill tiny icon" id="docsClose" aria-label="Close docs" data-tip="Close docs (Esc)"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg></button>
+    </div>
+  </aside>
+</div>
+
+<script>
+'use strict'
+// ---- Data the host will serve (GET /api/docs.json, /api/bindings.d.ts); copied from build/gen ----
+const DOCS = [
+  {"name":"param","version":"0.1.0","summary":"Device and app parameters.","functions":[
+    {"id":"param.get","name":"get","signature":"param.get(name: string): [string, err]","summary":"Reads a parameter.","description":"A short name such as \"Greeting\" is a parameter of this app. A full path that starts with \"root.\" reaches any parameter of the device.","params":[{"name":"name","type":"string","doc":"Parameter name, for example \"root.Brand.ProdShortName\"."}],"returns":"[string, err]","returnsDoc":"The pair `[value, err]`. `err` is `null` on success. On failure the value is `null` and `err` says why: the parameter does not exist or cannot be read.","error":"The parameter does not exist or cannot be read.","example":"const [model, err] = param.get(\"root.Brand.ProdShortName\");"},
+    {"id":"param.set","name":"set","signature":"param.set(name: string, value: string): err","summary":"Writes a parameter.","description":"The device applies the new value before the call returns.","params":[{"name":"name","type":"string","doc":"Parameter name."},{"name":"value","type":"string","doc":"New value, always passed as text."}],"returns":"err","returnsDoc":"`null` on success, otherwise an error that says why: the parameter does not exist or is not writable.","error":"The parameter does not exist or is not writable.","example":"const err = param.set(\"Greeting\", \"hello\");"},
+    {"id":"param.listNames","name":"listNames","signature":"param.listNames(): [string[], err]","summary":"Lists this app's parameters.","description":"","params":[],"returns":"[string[], err]","returnsDoc":"The pair `[value, err]`. `err` is `null` on success. On failure the value is `null` and `err` says why: the list cannot be read.","error":"The list cannot be read.","example":"const [names, err] = param.listNames();"}]},
+  {"name":"log","version":"0.1.0","summary":"Writes to the output pane.","functions":[
+    {"id":"log.debug","name":"debug","signature":"log.debug(...values: unknown[])","summary":"Logs a debug line.","description":"","params":[{"name":"values","type":"unknown","doc":"What to print. Text is shown as it is, objects and arrays as JSON."}],"returns":"","returnsDoc":"","error":"","example":"log.debug(\"raw value\", { a: 1 });"},
+    {"id":"log.info","name":"info","signature":"log.info(...values: unknown[])","summary":"Logs an info line. Same as `console.log`.","description":"","params":[{"name":"values","type":"unknown","doc":"What to print. Text is shown as it is, objects and arrays as JSON."}],"returns":"","returnsDoc":"","error":"","example":"log.info(\"This camera is a \" + model);"},
+    {"id":"log.warn","name":"warn","signature":"log.warn(...values: unknown[])","summary":"Logs a warning. Same as `console.warn`.","description":"","params":[{"name":"values","type":"unknown","doc":"What to print. Text is shown as it is, objects and arrays as JSON."}],"returns":"","returnsDoc":"","error":"","example":"log.warn(\"Greeting is empty\");"},
+    {"id":"log.error","name":"error","signature":"log.error(...values: unknown[])","summary":"Logs an error. Same as `console.error`.","description":"","params":[{"name":"values","type":"unknown","doc":"What to print. Text is shown as it is, objects and arrays as JSON."}],"returns":"","returnsDoc":"","error":"","example":"log.error(\"Could not read\", name);"}]},
+]
+const DTS = [
+'/** Device and app parameters. */',
+'declare namespace param {',
+'  /** Why a call failed. */',
+'  interface Error { /** Error code from the native library. */ readonly code: number; /** Readable message from the native library. */ readonly message: string; }',
+'  /**\n   * Reads a parameter.\n   *\n   * A short name such as "Greeting" is a parameter of this app. A full path that starts with "root." reaches any parameter of the device.\n   *\n   * @param name Parameter name, for example "root.Brand.ProdShortName".\n   * @returns The pair `[value, err]`. `err` is `null` on success.\n   * @example\n   * const [model, err] = param.get("root.Brand.ProdShortName");\n   */',
+'  function get(name: string): [string, null] | [null, Error];',
+'  /**\n   * Writes a parameter.\n   *\n   * The device applies the new value before the call returns.\n   *\n   * @param name Parameter name.\n   * @param value New value, always passed as text.\n   * @returns `null` on success, otherwise an error that says why.\n   * @example\n   * const err = param.set("Greeting", "hello");\n   */',
+'  function set(name: string, value: string): Error | null;',
+'  /**\n   * Lists this app\'s parameters.\n   *\n   * @returns The pair `[value, err]`. `err` is `null` on success.\n   * @example\n   * const [names, err] = param.listNames();\n   */',
+'  function listNames(): [string[], null] | [null, Error];',
+'}',
+'/** Writes to the output pane. */',
+'declare namespace log {',
+'  /** Logs a debug line. @param values What to print. Text is shown as it is, objects and arrays as JSON. */',
+'  function debug(...values: unknown[]): void;',
+'  /** Logs an info line. Same as `console.log`. @param values What to print. */',
+'  function info(...values: unknown[]): void;',
+'  /** Logs a warning. Same as `console.warn`. @param values What to print. */',
+'  function warn(...values: unknown[]): void;',
+'  /** Logs an error. Same as `console.error`. @param values What to print. */',
+'  function error(...values: unknown[]): void;',
+'}',
+'declare const console: { /** Same as `log.info`. */ log(...values: unknown[]): void; /** Same as `log.info`. */ info(...values: unknown[]): void; /** Same as `log.debug`. */ debug(...values: unknown[]): void; /** Same as `log.warn`. */ warn(...values: unknown[]): void; /** Same as `log.error`. */ error(...values: unknown[]): void; };',
+].join('\n')
+const STARTER = [
+  'const [model, err] = param.get("root.Brand.ProdShortName");',
+  'if (err) {',
+  '  log.error(err.message);',
+  '  return;',
+  '}',
+  'log.info("This camera is a " + model);',
+  '',
+].join('\n')
+const LIMIT_MS = 10000, LIMIT_LINES = 1000
+
+const $ = (id) => document.getElementById(id)
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const rich = (s) => esc(s).replace(/`([^`]+)`/g, '<code>$1</code>')
+const icon = (d, size) => '<svg aria-hidden="true" width="' + (size || 20) + '" height="' + (size || 20) + '" viewBox="0 0 24 24"><path fill="currentColor" d="' + d + '"/></svg>'
+const I = {
+  play: 'M8,5.14V19.14L19,12.14L8,5.14Z', stop: 'M18,18H6V6H18V18Z',
+  right: 'M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z', left: 'M15.41,16.58L10.83,12L15.41,7.41L14,6L8,12L14,18L15.41,16.58Z',
+  search: 'M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z',
+  open: 'M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z',
+  insert: 'M2 12H4V17H20V12H22V17C22 18.11 21.11 19 20 19H4C2.9 19 2 18.11 2 17V12M12 15L17.55 9.54L16.13 8.13L13 11.25V2H11V11.25L7.88 8.13L6.46 9.55L12 15Z',
+  spin: 'M12,4V2A10,10 0 0,0 2,12H4A8,8 0 0,1 12,4Z',
+}
+const store = {
+  get(k) { try { return localStorage.getItem(k) } catch (e) { return null } },
+  set(k, v) { try { localStorage.setItem(k, v) } catch (e) { /* private window: nothing is kept */ } },
+}
+const allFns = DOCS.flatMap((p) => p.functions)
+const fnById = (id) => allFns.find((f) => f.id === id)
+
+// ---- Editor: Monaco when it loads, a plain text field when it does not ----
+let editor = null
+const plain = $('plain')
+const getCode = () => (editor ? editor.getValue() : plain.value)
+const saved = store.get('microapp.script')
+plain.value = saved == null ? STARTER : saved.replace(/\baxparameter\b/g, 'param') // scripts kept from the earlier draft
+plain.addEventListener('input', () => store.set('microapp.script', plain.value))
+
+function insertAtCursor(text) {
+  if (editor) {
+    const sel = editor.getSelection()
+    editor.executeEdits('docs', [{ range: sel, text: text + '\n', forceMoveMarkers: true }])
+    editor.focus()
+  } else {
+    const a = plain.selectionStart, b = plain.selectionEnd
+    plain.setRangeText(text + '\n', a, b, 'end')
+    store.set('microapp.script', plain.value)
+    plain.focus()
+  }
+}
+// The binding function under a position, as a docs id. console.* maps to its log twin.
+function fnAt(line, column) {
+  const re = /\b(param|log|console)\s*\.\s*(\w+)/g
+  let m
+  while ((m = re.exec(line))) {
+    if (column - 1 >= m.index && column - 1 <= m.index + m[0].length) {
+      const pkg = m[1] === 'console' ? 'log' : m[1]
+      const name = m[1] === 'console' && m[2] === 'log' ? 'info' : m[2]
+      return fnById(pkg + '.' + name) ? pkg + '.' + name : pkg
+    }
+  }
+  return null
+}
+function plainFallback() {
+  $('loading').hidden = true
+  $('code').hidden = true
+  plain.hidden = false
+  $('notice').hidden = false
+}
+function themeColors(light) {
+  return light
+    ? { base: 'vs', bg: '#f4f4f7', line: '#ebebf0', num: '#a0a0a8', widget: '#ffffff', border: '#dedee3', sel: '#ffcc3366', hl: '#f0f0f4', fg: '#000000',
+        rules: [['comment', '8e8e93'], ['string', '8a6500'], ['keyword', 'a84e00'], ['number', '0058b8'], ['delimiter', '636368'], ['regexp', '8a6500']] }
+    : { base: 'vs-dark', bg: '#09090a', line: '#111113', num: '#4a4a50', widget: '#1c1c1e', border: '#26262a', sel: '#ffcc3340', hl: '#2c2c2e', fg: '#ffffff',
+        rules: [['comment', '6e6e76'], ['string', 'ffd75c'], ['keyword', 'ff9f0a'], ['number', '64d2ff'], ['delimiter', 'a1a1a8'], ['regexp', 'ffd75c']] }
+}
+function defineThemes(monaco) {
+  for (const light of [false, true]) {
+    const c = themeColors(light)
+    monaco.editor.defineTheme(light ? 'nave-light' : 'nave-dark', {
+      base: c.base, inherit: true,
+      rules: [{ token: '', foreground: c.fg.slice(1) }, { token: 'identifier', foreground: c.fg.slice(1) }, { token: 'type', foreground: c.fg.slice(1) }].concat(c.rules.map((r) => ({ token: r[0], foreground: r[1] }))),
+      colors: {
+        'editor.background': c.bg, 'editor.foreground': c.fg, 'editor.lineHighlightBackground': c.line, 'editor.lineHighlightBorder': '#00000000',
+        'editorLineNumber.foreground': c.num, 'editorLineNumber.activeForeground': light ? '#636368' : '#a1a1a8',
+        'editorCursor.foreground': light ? '#8a6500' : '#ffcc33', 'editor.selectionBackground': c.sel, 'editor.inactiveSelectionBackground': c.sel,
+        'editorWidget.background': c.widget, 'editorWidget.border': c.border, 'editorWidget.foreground': c.fg,
+        'menu.background': c.widget, 'menu.foreground': c.fg, 'menu.selectionBackground': c.hl, 'menu.selectionForeground': c.fg, 'menu.separatorBackground': c.border, 'menu.border': '#00000000',
+        'quickInput.background': c.widget, 'quickInput.foreground': c.fg, 'quickInputList.focusBackground': c.hl, 'quickInputList.focusForeground': c.fg,
+        'list.hoverBackground': c.hl, 'list.focusBackground': c.hl, 'list.activeSelectionBackground': c.hl, 'list.activeSelectionForeground': c.fg,
+        'list.highlightForeground': light ? '#8a6500' : '#ffcc33', 'list.focusHighlightForeground': light ? '#8a6500' : '#ffcc33', 'pickerGroup.border': c.border,
+        'input.background': light ? '#f4f4f7' : '#141416', 'input.foreground': c.fg, 'input.border': '#00000000', 'inputOption.activeBorder': '#00000000',
+        'inputOption.activeBackground': c.sel, 'editor.findMatchBackground': c.sel, 'editor.findMatchHighlightBackground': light ? '#ffcc3340' : '#ffcc3326', 'widget.shadow': '#00000000',
+        'editorSuggestWidget.background': c.widget, 'editorSuggestWidget.border': c.border, 'editorSuggestWidget.selectedBackground': c.hl,
+        'editorSuggestWidget.highlightForeground': light ? '#8a6500' : '#ffcc33', 'editorSuggestWidget.focusHighlightForeground': light ? '#8a6500' : '#ffcc33',
+        'editorHoverWidget.background': c.widget, 'editorHoverWidget.border': c.border, 'textLink.foreground': light ? '#8a6500' : '#ffcc33',
+        'textLink.activeForeground': light ? '#8a6500' : '#ffd75c', 'focusBorder': '#00000000', 'editorIndentGuide.background1': '#00000000',
+        'scrollbarSlider.background': light ? '#00000022' : '#ffffff1a', 'scrollbarSlider.hoverBackground': light ? '#00000033' : '#ffffff2a',
+        'editorBracketMatch.background': '#00000000', 'editorBracketMatch.border': c.num, 'editorOverviewRuler.border': '#00000000',
+      },
+    })
+  }
+}
+function startMonaco() {
+  const CDN = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min'
+  const s = document.createElement('script')
+  s.src = CDN + '/vs/loader.min.js'
+  s.onerror = plainFallback
+  s.onload = () => {
+    window.MonacoEnvironment = {
+      getWorkerUrl: () => 'data:text/javascript;charset=utf-8,' + encodeURIComponent("self.MonacoEnvironment={baseUrl:'" + CDN + "/'};importScripts('" + CDN + "/vs/base/worker/workerMain.js');"),
+    }
+    window.require.config({ paths: { vs: CDN + '/vs' } })
+    window.require(['vs/editor/editor.main'], () => {
+      const monaco = window.monaco
+      defineThemes(monaco)
+      // Only what the script engine has: standard JavaScript plus our packages. No DOM, no fetch.
+      const js = monaco.languages.typescript.javascriptDefaults
+      js.setCompilerOptions({ target: monaco.languages.typescript.ScriptTarget.ES2020, lib: ['es2020'], allowNonTsExtensions: true, checkJs: true, strict: true, noImplicitAny: false })
+      // 1108: "return" outside a function. A script is run as a function body, so it is allowed.
+      js.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false, diagnosticCodesToIgnore: [1108] })
+      js.addExtraLib(DTS, 'ts:bindings.d.ts')
+
+      $('loading').hidden = true
+      editor = monaco.editor.create($('code'), {
+        value: plain.value, language: 'javascript', theme: isLight() ? 'nave-light' : 'nave-dark',
+        fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono'), fontSize: 14, lineHeight: 22,
+        minimap: { enabled: false }, automaticLayout: true, scrollBeyondLastLine: false, padding: { top: 16, bottom: 64 },
+        lineNumbersMinChars: 3, glyphMargin: false, folding: true, showFoldingControls: 'mouseover', renderLineHighlight: 'line', overviewRulerLanes: 0, hideCursorInOverviewRuler: true,
+        scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false }, fixedOverflowWidgets: true, tabSize: 2,
+        guides: { indentation: false }, contextmenu: true, mouseWheelZoom: true, useShadowDOM: false, suggestFontSize: 12, suggestLineHeight: 24, stickyScroll: { enabled: false }, 'bracketPairColorization.enabled': false,
+      })
+      editor.onDidChangeModelContent(() => store.set('microapp.script', editor.getValue()))
+      editor.addAction({ id: 'microapp.run', label: 'Run', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter], run: () => toggleRun() })
+      editor.addAction({
+        id: 'microapp.docs', label: 'Open docs', keybindings: [monaco.KeyCode.F1],
+        run: (ed) => { const p = ed.getPosition(); openDocs(fnAt(ed.getModel().getLineContent(p.lineNumber), p.column)) },
+      })
+      // Monaco is the editor of VS Code, so its keys work as they are. Two additions: F1 is our docs key, so the
+      // command palette moves to Ctrl+Shift+P as in VS Code; Ctrl+S does nothing instead of saving the web page.
+      monaco.editor.addKeybindingRules([
+        { keybinding: monaco.KeyCode.F1, command: '-editor.action.quickCommand' },
+        { keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyP, command: 'editor.action.quickCommand' },
+      ])
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {})
+      // Ctrl+P is "go to file" in VS Code. There are no files here, so it opens the command list instead of the browser's print dialog.
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP, () => editor.trigger('keys', 'editor.action.quickCommand', null))
+      // Ctrl + mouse wheel changes the font size, as in VS Code. The size is kept between visits.
+      const zoom = monaco.editor.EditorZoom
+      zoom.setZoomLevel(+store.get('microapp.zoom') || 0)
+      zoom.onDidChangeZoomLevel((level) => store.set('microapp.zoom', level))
+      monaco.editor.registerCommand('microapp.openDocs', function () { openDocs(arguments[arguments.length - 1]) })
+      monaco.languages.registerHoverProvider('javascript', {
+        provideHover(model, pos) {
+          const id = fnAt(model.getLineContent(pos.lineNumber), pos.column)
+          if (!id || !fnById(id)) return null
+          return { contents: [{ value: '[Open docs](command:microapp.openDocs?' + encodeURIComponent(JSON.stringify(id)) + ')', isTrusted: true }] }
+        },
+      })
+      editor.focus()
+      window.__ready = true
+    }, plainFallback)
+  }
+  document.head.appendChild(s)
+}
+
+// ---- Theme ----
+const isLight = () => document.documentElement.dataset.theme === 'light'
+function setTheme(light) {
+  if (light) document.documentElement.dataset.theme = 'light'
+  else delete document.documentElement.dataset.theme
+  if (editor) window.monaco.editor.setTheme(light ? 'nave-light' : 'nave-dark')
+  store.set('microapp.theme', light ? 'light' : 'dark')
+}
+if (store.get('microapp.theme') === 'light') document.documentElement.dataset.theme = 'light'
+$('themeBtn').onclick = () => setTheme(!isLight())
+
+// ---- Run: in this draft a browser worker with fake parameters stands in for the camera ----
+const fakeParams = { 'root.Brand.ProdShortName': 'AXIS P3265-V', 'root.Brand.ProdFullName': 'AXIS P3265-V Dome Camera', 'root.Properties.Firmware.Version': '12.5.56', Greeting: 'hello', Interval: '5' }
+const WORKER = [
+  'let P = {};',
+  'const own = (n) => !n.startsWith("root.");',
+  'const param = {',
+  '  get(name) { name = String(name); return name in P ? [P[name], null] : [null, { code: 1, message: "Parameter \'" + name + "\' does not exist" }]; },',
+  '  set(name, value) { name = String(name); if (!(name in P)) return { code: 1, message: "Parameter \'" + name + "\' does not exist" }; if (!own(name)) return { code: 2, message: "Parameter \'" + name + "\' is not writable" }; P[name] = String(value); return null; },',
+  '  listNames() { return [Object.keys(P).filter(own), null]; },',
+  '};',
+  'const fmt = (v) => { if (typeof v === "string") return v; if (v instanceof Error) return String(v); if (v === undefined) return "undefined"; try { return JSON.stringify(v); } catch (e) { return String(v); } };',
+  'const emit = (level) => (...v) => postMessage({ t: "log", level, text: v.map(fmt).join(" ") });',
+  'const log = { debug: emit("debug"), info: emit("info"), warn: emit("warn"), error: emit("error") };',
+  'const console = { log: log.info, info: log.info, debug: log.debug, warn: log.warn, error: log.error };',
+  'onmessage = (e) => {',
+  '  P = e.data.params; const t0 = performance.now();',
+  '  try { new Function("param", "log", "console", "self", "postMessage", "fetch", e.data.code)(param, log, console); postMessage({ t: "done", ms: performance.now() - t0, params: P }); }',
+  '  catch (err) { const m = /<anonymous>:(\\d+):(\\d+)/.exec((err && err.stack) || ""); postMessage({ t: "error", message: (err && err.name ? err.name + ": " : "") + (err && err.message !== undefined ? err.message : err), line: m ? m[1] - 2 : 0, col: m ? +m[2] : 0, params: P }); }',
+  '};',
+].join('\n')
+let run = null // { worker, timer, count }
+const lines = $('lines')
+const runBtn = $('runBtn')
+
+function showRunBtn() {
+  const on = !!run
+  runBtn.className = 'pill lead run ' + (on ? 'danger' : 'primary')
+  runBtn.innerHTML = icon(on ? I.stop : I.play) + (on ? 'Stop' : 'Run')
+  runBtn.dataset.tip = on ? 'Stop the script' : 'Ctrl+Enter'
+}
+function stamp() {
+  const d = new Date(), p = (n, l) => String(n).padStart(l || 2, '0')
+  return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + '.' + p(d.getMilliseconds(), 3)
+}
+function addLine(cls, html) {
+  const stick = lines.scrollTop + lines.clientHeight >= lines.scrollHeight - 24
+  const el = document.createElement('div')
+  el.className = 'ln ' + cls
+  el.innerHTML = html
+  const busy = lines.querySelector('.busy')
+  if (busy) lines.insertBefore(el, busy); else lines.appendChild(el)
+  if (stick) lines.scrollTop = lines.scrollHeight
+  $('outEmpty').hidden = true
+  $('clearBtn').disabled = false
+  return el
+}
+function endRun(cls, html) {
+  if (!run) return
+  clearTimeout(run.timer)
+  run.worker.terminate()
+  run = null
+  const busy = lines.querySelector('.busy')
+  if (busy) busy.remove()
+  addLine('end ' + cls, html)
+  showRunBtn()
+}
+function startRun() {
+  let worker
+  try { worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' }))) }
+  catch (e) { addLine('end bad', 'This draft could not start a script worker in this browser.'); return }
+  if (lines.children.length) addLine('end', '')
+  run = { worker, count: 0, timer: setTimeout(() => endRun('cut', 'Ended: time limit reached (10 seconds)'), LIMIT_MS) }
+  const busy = document.createElement('div')
+  busy.className = 'ln busy'
+  busy.innerHTML = '<svg class="spin" width="16" height="16" viewBox="0 0 24 24"><path fill="currentColor" d="' + I.spin + '"/></svg>Running…'
+  lines.appendChild(busy)
+  $('outEmpty').hidden = true
+  worker.onmessage = (e) => {
+    const m = e.data
+    if (!run || run.worker !== worker) return
+    if (m.t === 'log') {
+      if (++run.count > LIMIT_LINES) return endRun('cut', 'Output cut off at 1,000 lines. The run was ended.')
+      addLine(m.level, '<span class="t">' + stamp() + '</span><span class="lv">' + m.level + '</span><span class="tx">' + esc(m.text) + '</span>')
+      return
+    }
+    Object.assign(fakeParams, m.params)
+    if (m.t === 'done') endRun('', 'Finished in ' + (m.ms < 10 ? m.ms.toFixed(1) : Math.round(m.ms)) + ' ms')
+    else if (m.line > 0) endRun('bad', esc(m.message) + ' <button data-line="' + m.line + '" data-col="' + m.col + '">line ' + m.line + ', column ' + m.col + '</button>')
+    else endRun('bad', esc(m.message))
+  }
+  worker.postMessage({ code: getCode(), params: fakeParams })
+  showRunBtn()
+}
+function toggleRun() { if (run) endRun('', 'Stopped by the user'); else startRun() }
+runBtn.onclick = toggleRun
+lines.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-line]')
+  if (!b || !editor) return
+  editor.setPosition({ lineNumber: +b.dataset.line, column: +b.dataset.col })
+  editor.revealLineInCenter(+b.dataset.line)
+  editor.focus()
+})
+$('clearBtn').onclick = () => {
+  const busy = lines.querySelector('.busy')
+  lines.textContent = ''
+  if (busy) lines.appendChild(busy)
+  $('outEmpty').hidden = !!busy
+  $('clearBtn').disabled = true
+}
+showRunBtn()
+
+// ---- Docs panel: a list of packages and functions, and one page per function ----
+const docs = $('docs'), docsMain = $('docsMain')
+let docsQuery = ''
+// Colours a signature or an example. In a signature the type words are types; in an example "err" is a variable.
+function hl(code, sig) {
+  const re = /(\/\/.*$)|("(?:[^"\\]|\\.)*")|\b(const|let|if|else|return|null|new|throw|for|of)\b|\b(\d+(?:\.\d+)?)\b|([A-Za-z_$][\w$]*)|([^\w\s"$]+)|([\s\S])/gm
+  const types = /^(string|number|boolean|unknown|void|err)$/
+  let out = '', m
+  while ((m = re.exec(code))) {
+    const t = m[0]
+    let c = ''
+    if (m[1]) c = 'c'
+    else if (m[2]) c = 's'
+    else if (m[3]) c = 'k'
+    else if (m[4]) c = 'n'
+    else if (m[5]) c = sig && types.test(t) ? 'ty' : /^\s*\(/.test(code.slice(re.lastIndex)) ? 'fn' : ''
+    else if (m[6]) c = 'p'
+    out += c ? '<span class="' + c + '">' + esc(t) + '</span>' : esc(t)
+  }
+  return out
+}
+function renderList() {
+  const q = docsQuery.trim().toLowerCase()
+  const hit = (f) => !q || [f.id, f.summary, f.description, f.error, f.returnsDoc].concat(f.params.map((p) => p.name + ' ' + p.doc)).join(' ').toLowerCase().includes(q)
+  let html = '<div class="search"><label>' + icon(I.search, 18) + '<input id="docsSearch" type="search" placeholder="Search functions" aria-label="Search functions" value="' + esc(docsQuery) + '"></label></div>'
+  let any = false
+  for (const p of DOCS) {
+    const fns = p.functions.filter(hit)
+    if (!fns.length) continue
+    any = true
+    html += '<h2 class="pkg"><b>' + esc(p.name) + '</b><span>' + esc(p.summary) + '</span></h2><div class="group">'
+    for (const f of fns) {
+      html += '<button class="row" data-fn="' + f.id + '"><span class="grow"><span class="title mono">' + hl(f.name + '(' + f.params.map((x) => x.name).join(', ') + ')', true) + '</span>'
+        + '<span class="sub">' + rich(f.summary) + '</span></span><span class="cut"><span class="go">' + icon(I.right) + '</span></span></button>'
+    }
+    html += '</div>'
+  }
+  if (!any) html += '<p class="empty">No function matches “' + esc(docsQuery) + '”</p>'
+  docsMain.innerHTML = html
+  const input = $('docsSearch')
+  input.oninput = () => {
+    docsQuery = input.value
+    const at = input.selectionStart
+    renderList()
+    $('docsSearch').focus()
+    $('docsSearch').setSelectionRange(at, at)
+  }
+}
+function renderFn(f) {
+  let html = '<div class="search head" style="padding-top:5px"><button class="pill small" id="docsBack">' + icon(I.left) + 'All functions</button>'
+    + '<a class="pill small icon" href="#docs/' + f.id + '" target="_blank" rel="noopener" aria-label="Open as its own page">' + icon(I.open, 18) + '</a></div>'
+  html += '<h1 class="fn-name"><span class="p">' + esc(f.id.slice(0, f.id.lastIndexOf('.') + 1)) + '</span><span class="fn">' + esc(f.name) + '</span></h1><p class="lead-text">' + rich(f.summary) + '</p>'
+  html += '<pre class="code">' + hl(f.signature, true) + '</pre>'
+  if (f.description) html += '<p class="body-text">' + rich(f.description) + '</p>'
+  if (f.params.length) {
+    html += '<h2 class="cap">Parameters</h2><div class="group">'
+    for (const p of f.params) html += '<div class="row"><span class="grow"><span class="title mono">' + esc(p.name) + '</span><span class="sub">' + rich(p.doc) + '</span></span><span class="val mono ty">' + esc(p.type) + '</span></div>'
+    html += '</div>'
+  }
+  if (f.returns) html += '<h2 class="cap">Returns</h2><div class="group"><div class="row"><span class="grow"><span class="title mono">' + hl(f.returns, true) + '</span><span class="sub">' + rich(f.returnsDoc) + '</span></span></div></div>'
+  if (f.error) html += '<h2 class="cap">Errors</h2><div class="group"><div class="row"><span class="grow"><span class="sub">' + rich(f.error) + '</span></span></div></div>'
+  html += '<div class="caprow"><h2 class="cap">Example</h2><button class="pill small" id="docsInsert">' + icon(I.insert, 18) + 'Insert example</button></div><pre class="code">' + hl(f.example, false) + '</pre>'
+  docsMain.innerHTML = html
+  $('docsBack').onclick = () => { renderList(); $('docsScroll').scrollTop = 0 }
+  $('docsInsert').onclick = () => insertAtCursor(f.example)
+}
+// id: a function ("param.get"), a package ("log"), or nothing for the list.
+function openDocs(id) {
+  docs.hidden = false
+  $('docsBtn').classList.add('on')
+  $('docsBtn').setAttribute('aria-pressed', 'true')
+  const f = id && fnById(id)
+  if (f) renderFn(f)
+  else { docsQuery = id && typeof id === 'string' ? id : ''; renderList() }
+  $('docsScroll').scrollTop = 0
+}
+function closeDocs() {
+  docs.hidden = true
+  $('docsBtn').classList.remove('on')
+  $('docsBtn').setAttribute('aria-pressed', 'false')
+  if (editor) editor.focus()
+}
+docsMain.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-fn]')
+  if (b) { renderFn(fnById(b.dataset.fn)); $('docsScroll').scrollTop = 0 }
+})
+$('docsBtn').onclick = () => (docs.hidden ? openDocs() : closeDocs())
+$('docsClose').onclick = closeDocs
+
+// ---- Keys (outside the editor) and the divider between editor and output ----
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !docs.hidden && !(editor && editor.hasTextFocus())) closeDocs()
+  if (editor && editor.hasTextFocus()) return
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); toggleRun() }
+  if (e.key === 'F1') {
+    e.preventDefault()
+    const before = plain.value.slice(0, plain.selectionStart).split('\n').pop(), line = before + plain.value.slice(plain.selectionStart).split('\n')[0]
+    openDocs(document.activeElement === plain ? fnAt(line, before.length + 1) : null)
+  }
+})
+const outPane = $('outPane')
+const keptH = +store.get('microapp.outputHeight')
+if (keptH > 0) outPane.style.height = keptH + 'px'
+$('split').addEventListener('pointerdown', (e) => {
+  const split = e.currentTarget, y0 = e.clientY, h0 = outPane.offsetHeight
+  split.setPointerCapture(e.pointerId)
+  const move = (ev) => { outPane.style.height = Math.max(96, Math.min(window.innerHeight - 220, h0 + y0 - ev.clientY)) + 'px' }
+  const up = () => { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); store.set('microapp.outputHeight', outPane.offsetHeight) }
+  split.addEventListener('pointermove', move)
+  split.addEventListener('pointerup', up)
+})
+
+// ---- Tooltip: one for the whole page, in our own style (from NAVE's tooltip.ts). It shows for any element
+// with data-tip and for icon-only buttons and links, using their aria-label.
+{
+  const tip = document.createElement('div')
+  tip.className = 'tip'
+  tip.setAttribute('aria-hidden', 'true')
+  document.body.appendChild(tip)
+  let timer = 0, current = null
+  const find = (t) => (t instanceof Element ? t.closest('[data-tip], button[aria-label], a[aria-label]') : null)
+  const hide = () => { clearTimeout(timer); current = null; tip.classList.remove('on') }
+  const show = (el, delay) => {
+    if (el === current) return
+    hide()
+    current = el
+    timer = setTimeout(() => {
+      const text = el.getAttribute('data-tip') || el.getAttribute('aria-label') || ''
+      if (!el.isConnected || !text) return
+      tip.textContent = text
+      const r = el.getBoundingClientRect(), t = tip.getBoundingClientRect(), gap = 8
+      const below = r.bottom + gap + t.height <= window.innerHeight - 8
+      tip.style.top = Math.round(below ? r.bottom + gap : r.top - gap - t.height) + 'px'
+      tip.style.left = Math.round(Math.min(window.innerWidth - t.width - 8, Math.max(8, r.left + r.width / 2 - t.width / 2))) + 'px'
+      tip.classList.add('on')
+    }, delay)
+  }
+  document.addEventListener('pointerover', (e) => { if (e.pointerType !== 'mouse') return; const el = find(e.target); if (el) show(el, 450); else hide() })
+  document.addEventListener('pointerout', (e) => { if (current && !find(e.relatedTarget)) hide() })
+  document.addEventListener('focusin', (e) => { const el = find(e.target); if (el && e.target.matches(':focus-visible')) show(el, 150) })
+  document.addEventListener('focusout', hide)
+  document.addEventListener('pointerdown', hide)
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide() })
+  window.addEventListener('scroll', hide, true)
+  window.addEventListener('blur', hide)
+}
+
+// "#docs/param.get" opens the panel at that function (the linkable docs page of the spec).
+const linked = /^#docs\/?(.*)$/.exec(location.hash)
+if (linked) openDocs(linked[1] || null)
+startMonaco()
+</script>
+</body>
+</html>

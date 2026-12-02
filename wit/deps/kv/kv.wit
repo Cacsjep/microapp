@@ -1,0 +1,59 @@
+package host:kv@0.1.0;
+
+/// A small store of named values that stays between runs and app restarts, shared by all scripts.
+interface store {
+  /// Why a call failed.
+  record error {
+    /// 1: the key is empty or longer than 128 bytes. 2: the value is larger than 64 KB. 3: the
+    /// store holds 1,000 keys already. 4: the store would grow beyond 256 KB. 5: the store could
+    /// not be saved on the camera. 6: the value is not valid JSON.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// A value as JSON text. In a script it is the value itself: the script side converts with
+  /// JSON.stringify and JSON.parse.
+  type json = string;
+
+  /// Reads the value stored under a key.
+  ///
+  /// The value comes back as it was stored: a number, text, a boolean, an array or an object.
+  /// A key that is not in the store is not an error: the value is `null` and so is `err`.
+  ///
+  /// @param key  Name of the value, 1 to 128 bytes.
+  /// @error      The key is empty or too long.
+  /// @example    const [count, err] = kv.get("runs");
+  get: func(key: string) -> result<option<json>, error>;
+
+  /// Stores a value under a key, replacing the value that was there.
+  ///
+  /// The value can be anything JSON can hold: a number, text, a boolean, `null`, an array or an
+  /// object. Something JSON cannot hold (`undefined`, a function, an object that contains itself)
+  /// is a mistake in the script and throws a TypeError. There is one store for all scripts, so
+  /// choose keys that say whose they are, for example "counter.runs". The store is kept in the
+  /// camera's flash memory and survives restarts and updates of the app. To spare the flash it is
+  /// small: 1,000 keys, 64 KB per value as JSON text, 256 KB in all. Storing the value that is
+  /// already there writes nothing.
+  ///
+  /// @param key    Name of the value, 1 to 128 bytes.
+  /// @param value  The value to store.
+  /// @error        The key is not allowed, a limit is reached or the store could not be saved.
+  /// @example      const err = kv.set("runs", 1);
+  set: func(key: string, value: json) -> result<_, error>;
+
+  /// Removes a key and its value.
+  ///
+  /// Removing a key that is not in the store is not an error.
+  ///
+  /// @param key  Name of the value, 1 to 128 bytes.
+  /// @error      The key is empty or too long, or the store could not be saved.
+  /// @example    const err = kv.remove("runs");
+  remove: func(key: string) -> result<_, error>;
+
+  /// Lists every key in the store, sorted.
+  ///
+  /// @error    The store is not available.
+  /// @example  const [keys, err] = kv.keys();
+  keys: func() -> result<list<string>, error>;
+}

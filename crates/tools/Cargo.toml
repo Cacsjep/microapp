@@ -1,0 +1,9 @@
+[package]
+name = "tools"
+description = "Build-time tools, never shipped: the WIT generator and the engine precompiler"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+wit-parser = "0.263"
+wasmtime = { workspace = true, features = ["runtime", "component-model", "std", "cranelift", "all-arch"] }

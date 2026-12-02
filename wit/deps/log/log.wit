@@ -1,0 +1,32 @@
+package host:log@0.1.0;
+
+/// Writes to the output pane.
+interface log {
+  /// Logs a debug line.
+  ///
+  /// @param values  What to print. Text is shown as it is, objects and arrays as JSON.
+  /// @variadic
+  /// @example       log.debug("raw value", { a: 1 });
+  debug: func(values: list<string>);
+
+  /// Logs an info line. Same as `console.log`.
+  ///
+  /// @param values  What to print. Text is shown as it is, objects and arrays as JSON.
+  /// @variadic
+  /// @example       log.info("This camera is a " + model);
+  info: func(values: list<string>);
+
+  /// Logs a warning. Same as `console.warn`.
+  ///
+  /// @param values  What to print. Text is shown as it is, objects and arrays as JSON.
+  /// @variadic
+  /// @example       log.warn("Greeting is empty");
+  warn: func(values: list<string>);
+
+  /// Logs an error. Same as `console.error`.
+  ///
+  /// @param values  What to print. Text is shown as it is, objects and arrays as JSON.
+  /// @variadic
+  /// @example       log.error("Could not read", name);
+  error: func(values: list<string>);
+}

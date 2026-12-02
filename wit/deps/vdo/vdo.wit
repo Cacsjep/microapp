@@ -1,0 +1,147 @@
+package host:vdo@0.1.0;
+
+/// The camera's video: list the channels, save a snapshot as a JPEG file, look at how bright the picture is.
+interface video {
+  /// Why a call failed.
+  record error {
+    /// Error code. 1 to 21: from the video service of the device (1 not found, 3 invalid argument,
+    /// 4 permission denied, 5 not supported, 7 busy). 100: vdo is not available. 101: an argument
+    /// is not allowed. 102: file name not allowed. 103: too large, or the files are full.
+    /// 104: the file could not be written. 105: the storage cannot be used. 106: no picture
+    /// arrived in time. 107: the run ended while waiting. 108: the picture could not be read.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// A picture size in pixels.
+  record size {
+    /// Width in pixels.
+    width: u32,
+    /// Height in pixels.
+    height: u32,
+  }
+
+  /// One video channel of the camera: the whole picture of a sensor, or a view area of it.
+  record channel {
+    /// Number of the channel. Pass it to the other functions.
+    id: u32,
+    /// Name of the channel as the camera has it, for example "View Area 1". Empty when it has none.
+    name: string,
+    /// Width of the largest picture the channel gives, in pixels.
+    width: u32,
+    /// Height of the largest picture the channel gives, in pixels.
+    height: u32,
+    /// Frame rate of the channel, in pictures per second. 0 when the device does not tell.
+    framerate: f64,
+    /// How the picture is turned, in degrees: 0, 90, 180 or 270.
+    rotation: u32,
+    /// The picture sizes a snapshot can have, largest first.
+    resolutions: list<size>,
+  }
+
+  /// A snapshot that was saved as a file.
+  record picture {
+    /// Name of the file, as it was given.
+    name: string,
+    /// Size of the file in bytes.
+    size: u32,
+    /// Width of the picture in pixels.
+    width: u32,
+    /// Height of the picture in pixels.
+    height: u32,
+    /// Kind of picture: "jpeg".
+    %type: string,
+    /// Number of the picture in its video stream. A snapshot is the first one, so usually 0.
+    sequence: u32,
+    /// When the picture was taken, in milliseconds since 1970. Use `new Date(pic.time)`.
+    time: f64,
+  }
+
+  /// Facts about the picture the camera sees right now, without the picture itself.
+  record frame-info {
+    /// Width of the small picture that was looked at, in pixels.
+    width: u32,
+    /// Height of the small picture that was looked at, in pixels.
+    height: u32,
+    /// Size of the picture data in bytes.
+    size: u32,
+    /// Kind of picture: "yuv".
+    %type: string,
+    /// Number of the picture in its video stream. It grows by one with every picture of the stream.
+    sequence: u32,
+    /// When the picture was taken, in milliseconds since 1970. Use `new Date(f.time)`.
+    time: f64,
+    /// Average brightness of the picture, from 0 (black) to 255 (white).
+    brightness: f64,
+  }
+
+  /// Lists the video channels of the camera and the picture sizes each one offers.
+  ///
+  /// Channel 1 is the first view area, which is what the live view of the camera shows. Use it
+  /// unless you know better. Channel 0 is the picture of the sensor before the view areas, and
+  /// further view areas have the numbers from 2. A view area that is switched off is not listed.
+  ///
+  /// @error    The device could not list its channels.
+  /// @example  const [channels, err] = vdo.channels();
+  channels: func() -> result<list<channel>, error>;
+
+  /// Takes a snapshot and saves it as a JPEG file in your files.
+  ///
+  /// The file appears in the file panel of the editor, where it can be looked at and downloaded.
+  /// A file with the same name is replaced. The script gets the facts about the picture, not the
+  /// picture itself. The camera starts a video stream for every snapshot and ends it again, so a
+  /// script can take one snapshot per second: a call that comes sooner waits.
+  ///
+  /// The file goes into the folder "data" of your files and its name ends in ".jpg", so a snapshot
+  /// cannot replace a script. The same limits as for every file apply: 4 MB per file, 64 MB and
+  /// 500 files in all. A name may hold letters, digits, spaces and . _ - ( ), with "/" between folders.
+  ///
+  /// @param channel  The channel, from `vdo.channels()`. 1 on most cameras.
+  /// @param width    Width in pixels, one of the channel's resolutions. 0 with height 0 lets the camera choose.
+  /// @param height   Height in pixels. Width times height is at most 3840 x 2160.
+  /// @param name     File name under "data/", ending in ".jpg", for example "data/door.jpg".
+  /// @error          There is no such channel, the size is not allowed, no picture arrived or the file could not be saved.
+  /// @example        const [pic, err] = vdo.snapshot(1, 1280, 720, "data/door.jpg");
+  snapshot: func(channel: u32, width: u32, height: u32, name: string) -> result<picture, error>;
+
+  /// Takes a snapshot and saves it as a JPEG file on a storage (SD card or network share).
+  ///
+  /// The file lands in this app's own folder on the storage, like the files of the `storage`
+  /// package, and follows the same rules for names. Use this for many or large pictures: your
+  /// own files hold 64 MB in all.
+  ///
+  /// @param disk     Storage to save on, from `storage.disks()`, for example "SD_DISK".
+  /// @param channel  The channel, from `vdo.channels()`. 1 on most cameras.
+  /// @param width    Width in pixels, one of the channel's resolutions. 0 with height 0 lets the camera choose.
+  /// @param height   Height in pixels. Width times height is at most 3840 x 2160.
+  /// @param name     File name inside the app's folder on the storage, for example "door/monday.jpg".
+  /// @error          The storage cannot be used, there is no such channel, no picture arrived or the file could not be saved.
+  /// @example        const [pic, err] = vdo.snapshotTo("SD_DISK", 1, 1280, 720, "door/monday.jpg");
+  snapshot-to: func(disk: string, channel: u32, width: u32, height: u32, name: string) -> result<picture, error>;
+
+  /// Looks at the picture the camera sees right now and returns facts about it, with its average brightness.
+  ///
+  /// The camera sends a small grey picture five times per second for this, and the call returns
+  /// the newest one. A call that comes before the next picture waits for it, so a loop without
+  /// `sleep` runs five times per second. The small video stream starts with the first call and
+  /// ends by itself five seconds after the last one, and when the script ends.
+  ///
+  /// @param channel  The channel, from `vdo.channels()`. 1 on most cameras.
+  /// @error          There is no such channel or no picture arrived.
+  /// @example        const [f, err] = vdo.frame(1);
+  frame: func(channel: u32) -> result<frame-info, error>;
+
+  /// Divides the picture the camera sees right now into cells and returns the brightness of each.
+  ///
+  /// The result has rows times columns numbers from 0 (black) to 255 (white), row by row from
+  /// the top left: the cell in row r and column c is at index r * columns + c. Compare two
+  /// grids to see where the picture changed. It uses the same small video stream as `vdo.frame`.
+  ///
+  /// @param channel  The channel, from `vdo.channels()`. 1 on most cameras.
+  /// @param columns  Cells from left to right, 1 to 32.
+  /// @param rows     Cells from top to bottom, 1 to 32.
+  /// @error          There is no such channel, the grid is not allowed or no picture arrived.
+  /// @example        const [cells, err] = vdo.grid(1, 8, 6);
+  grid: func(channel: u32, columns: u32, rows: u32) -> result<list<u32>, error>;
+}

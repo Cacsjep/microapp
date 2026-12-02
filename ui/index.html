@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23ffcc33'/%3E%3Cpath d='M22 20 10 32l12 12 4-4-8-8 8-8zm20 0-4 4 8 8-8 8 4 4 12-12z' fill='%23000'/%3E%3C/svg%3E">
+<title>Micro Apps</title>
+<!-- The editor page of the Micro Apps host, in the design language of NAVE: one black page, surfaces with
+     controls in notches cut from their edges, strips for lists, one yellow accent. Design draft: ui_html/editor.html. -->
+<!-- The theme is set before the first paint. A file, not inline: the camera forbids inline scripts. -->
+<script src="./theme.js"></script>
+</head>
+<body>
+<div class="screen">
+  <aside class="pane docs files" id="files" aria-label="Files">
+    <div class="surface"><div class="scroll"><main id="filesMain"></main></div></div>
+    <div class="notch tr xs">
+      <button class="pill tiny icon" id="filesClose" aria-label="Close files"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg></button>
+    </div>
+    <input type="file" id="uploadInput" multiple hidden>
+  </aside>
+  <div class="work">
+    <section class="pane editor" aria-label="Script">
+      <div class="surface">
+        <div id="code"></div>
+        <textarea id="plain" spellcheck="false" hidden aria-label="Script"></textarea>
+        <div class="state" id="noview" hidden>This file cannot be shown here</div>
+        <div class="state" id="loading"><svg class="spin" width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12,4V2A10,10 0 0,0 2,12H4A8,8 0 0,1 12,4Z"/></svg>Loading editor…</div>
+        <div class="notice" id="notice" hidden><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M12,2L1,21H23M12,6L19.53,19H4.47M11,10V14H13V10M11,16V18H13V16"/></svg><span>The code editor could not load, so this is a plain text field.</span></div>
+      </div>
+      <div class="notch tr xs">
+        <button class="pill tiny" id="filesBtn" aria-pressed="true" data-tip="Your files on the camera"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z"/></svg><span id="fileName"></span></button>
+        <button class="pill tiny" id="examplesBtn" aria-haspopup="dialog" data-tip="Example scripts to start from"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12,2A7,7 0 0,0 5,9C5,11.38 6.19,13.47 8,14.74V17A1,1 0 0,0 9,18H15A1,1 0 0,0 16,17V14.74C17.81,13.47 19,11.38 19,9A7,7 0 0,0 12,2M9,21A1,1 0 0,0 10,22H14A1,1 0 0,0 15,21V20H9V21Z"/></svg>Examples</button>
+        <button class="pill tiny" id="docsBtn" aria-pressed="false" data-tip="Docs. F1 opens them at the function under the cursor."><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M12 21.5C10.65 20.65 8.2 20 6.5 20C4.85 20 3.15 20.3 1.75 21.05C1.65 21.1 1.6 21.1 1.5 21.1C1.25 21.1 1 20.85 1 20.6V6C1.6 5.55 2.25 5.25 3 5C4.11 4.65 5.33 4.5 6.5 4.5C8.45 4.5 10.55 4.9 12 6C13.45 4.9 15.55 4.5 17.5 4.5C18.67 4.5 19.89 4.65 21 5C21.75 5.25 22.4 5.55 23 6V20.6C23 20.85 22.75 21.1 22.5 21.1C22.4 21.1 22.35 21.1 22.25 21.05C20.85 20.3 19.15 20 17.5 20C15.8 20 13.35 20.65 12 21.5M11 7.5C9.64 6.9 7.84 6.5 6.5 6.5C5.3 6.5 4.1 6.65 3 7V18.5C4.1 18.15 5.3 18 6.5 18C7.84 18 9.64 18.4 11 19V7.5M13 19C14.36 18.4 16.16 18 17.5 18C18.7 18 19.9 18.15 21 18.5V7C19.9 6.65 18.7 6.5 17.5 6.5C16.16 6.5 14.36 6.9 13 7.5V19Z"/></svg>Docs</button>
+        <button class="pill tiny" id="liveBtn" aria-pressed="false" data-tip="The live picture of the camera"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M17,10.5V7A1,1 0 0,0 16,6H4A1,1 0 0,0 3,7V17A1,1 0 0,0 4,18H16A1,1 0 0,0 17,17V13.5L21,17.5V6.5L17,10.5Z"/></svg>Live</button>
+        <button class="pill tiny icon" id="themeBtn" aria-label="Light or dark"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M7.5,2C5.71,3.15 4.5,5.18 4.5,7.5C4.5,9.82 5.71,11.85 7.53,13C4.46,13 2,10.54 2,7.5A5.5,5.5 0 0,1 7.5,2M19.07,3.5L20.5,4.93L4.93,20.5L3.5,19.07L19.07,3.5M12.89,5.93L11.41,5L9.97,6L10.39,4.3L9,3.24L10.75,3.12L11.33,1.47L12,3.1L13.73,3.13L12.38,4.26L12.89,5.93M9.59,9.54L8.43,8.81L7.31,9.59L7.65,8.27L6.56,7.44L7.92,7.35L8.37,6.06L8.88,7.33L10.24,7.36L9.19,8.23L9.59,9.54M19,13.5A5.5,5.5 0 0,1 13.5,19C12.28,19 11.15,18.6 10.24,17.93L17.93,10.24C18.6,11.15 19,12.28 19,13.5M14.6,20.08L17.37,18.93L17.13,22.28L14.6,20.08M18.93,17.38L20.08,14.61L22.28,17.15L18.93,17.38M20.08,12.42L18.94,9.64L22.28,9.88L20.08,12.42M9.63,18.93L12.4,20.08L9.87,22.27L9.63,18.93Z"/></svg></button>
+      </div>
+      <div class="notch bc">
+        <button class="pill primary lead run" id="runBtn" data-tip="Ctrl+Enter"></button>
+      </div>
+    </section>
+
+    <div class="split" id="split" role="separator" aria-orientation="horizontal" aria-label="Resize output" tabindex="-1"></div>
+
+    <section class="pane output" id="outPane" aria-label="Output">
+      <div class="surface">
+        <div class="lines" id="lines" role="log" aria-live="polite"></div>
+        <div class="state" id="outEmpty">Press Run or Ctrl+Enter</div>
+      </div>
+      <div class="notch tr xs">
+        <button class="pill tiny icon" id="clearBtn" aria-label="Clear output" disabled><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M5,13H19V11H5M3,17H17V15H3M7,7V9H21V7"/></svg></button>
+      </div>
+    </section>
+  </div>
+
+  <div class="side" id="side" hidden>
+    <div class="grip" data-grip="side" role="separator" aria-orientation="vertical" aria-label="Resize the side panels"></div>
+  <aside class="pane live" id="live" aria-label="Live view" hidden>
+    <div class="surface">
+      <video id="liveVideo" muted playsinline></video>
+      <div class="state" id="liveState"></div>
+    </div>
+    <div class="notch tr xs">
+      <button class="pill tiny icon" id="liveClose" aria-label="Close live view"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg></button>
+    </div>
+  </aside>
+  <aside class="pane docs" id="docs" aria-label="Docs" hidden>
+    <div class="surface"><div class="scroll" id="docsScroll"><main id="docsMain"></main></div></div>
+    <div class="notch tr xs">
+      <button class="pill tiny icon" id="docsClose" aria-label="Close docs" data-tip="Close docs (Esc)"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg></button>
+    </div>
+  </aside>
+  </div>
+</div>
+
+<dialog class="sheet" id="examples" aria-label="Examples">
+  <div class="sheet-head">
+    <label class="field"><svg width="18" height="18" viewBox="0 0 24 24"><path fill="currentColor" d="M9.5,3A6.5,6.5 0 0,1 16,9.5C16,11.11 15.41,12.59 14.44,13.73L14.71,14H15.5L20.5,19L19,20.5L14,15.5V14.71L13.73,14.44C12.59,15.41 11.11,16 9.5,16A6.5,6.5 0 0,1 3,9.5A6.5,6.5 0 0,1 9.5,3M9.5,5C7,5 5,7 5,9.5C5,12 7,14 9.5,14C12,14 14,12 14,9.5C14,7 12,5 9.5,5Z"/></svg><input id="examplesSearch" type="search" placeholder="Search examples" aria-label="Search examples"></label>
+    <button class="pill small icon" id="examplesClose" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"/></svg></button>
+  </div>
+  <div class="sheet-body" id="examplesMain"></div>
+</dialog>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

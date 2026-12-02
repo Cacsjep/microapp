@@ -1,0 +1,99 @@
+package host:event@0.1.0;
+
+/// Events of the device: declare and send your own, subscribe and wait for any.
+interface events {
+  /// Why a call failed.
+  record error {
+    /// Error code: 0 or 1 for this package's own errors, otherwise the code of the native library.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// One value of an event: text, a number or true/false.
+  variant value {
+    /// Text.
+    text(string),
+    /// A number. A whole number is an integer for the device, any other a floating point number.
+    number(f64),
+    /// True or false.
+    flag(bool),
+  }
+
+  /// The keys and values of an event, written as an object in a script.
+  ///
+  /// A key is a name such as "port", or a name with its namespace in front, such as "tns1:topic0"
+  /// or "tnsaxis:topic1". The topic keys (topic0, topic1, ...) say what kind of event it is.
+  type values = list<tuple<string, option<value>>>;
+
+  /// An event that a subscription received.
+  record event {
+    /// When it happened, in milliseconds since 1970. Use `new Date(ev.time)`.
+    time: f64,
+    /// The values of the keys that the filter of the subscription names.
+    values: values,
+  }
+
+  /// Declares an event of your own, so that it can be sent.
+  ///
+  /// The values give the topic of the event and, for every other key, its type and start value.
+  /// Every key that is not a topic is marked as data. The call returns when the device has
+  /// registered the event. The declaration ends with `event.undeclare` or when the script ends.
+  ///
+  /// @param values     Topic keys and the other keys with their start values, for example
+  ///                   { "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": "Hello", count: 0 }.
+  /// @param stateless  true for something that happens (a pulse), false for a state that stays
+  ///                   until the next event changes it.
+  /// @error            The device did not accept the declaration.
+  /// @example          const [id, err] = event.declare({ "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": "Hello", count: 0 }, true);
+  declare: func(values: values, stateless: bool) -> result<u32, error>;
+
+  /// Sends an event that this script declared.
+  ///
+  /// @param id      What `event.declare` returned.
+  /// @param values  The keys that changed and their new values. Topic keys are not repeated.
+  /// @error         The id is not a declaration of this script, or the device did not take the event.
+  /// @example       const err = event.send(id, { count: 3 });
+  send: func(id: u32, values: values) -> result<_, error>;
+
+  /// Ends a declaration.
+  ///
+  /// @param id  What `event.declare` returned.
+  /// @error     The id is not a declaration of this script.
+  /// @example   const err = event.undeclare(id);
+  undeclare: func(id: u32) -> result<_, error>;
+
+  /// Subscribes to the events that match a filter.
+  ///
+  /// An event matches when it has every key of the filter with the same value. A key with the
+  /// value null matches any value. The events you get from `event.wait` hold the keys of the
+  /// filter, so name a key with null to read a value you do not filter on. A subscription to a
+  /// state gets the current state as its first event. Events are kept until `event.wait` takes
+  /// them, at most 100 per subscription, then the oldest are dropped. The subscription ends with
+  /// `event.unsubscribe` or when the script ends.
+  ///
+  /// @param filter  Keys and values an event must have, for example
+  ///                { "tns1:topic0": "Device", "tnsaxis:topic1": "IO", "tnsaxis:topic2": "VirtualInput", port: 1, active: null }.
+  /// @error         The device did not accept the subscription.
+  /// @example       const [sub, err] = event.subscribe({ "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": "Hello", count: null });
+  subscribe: func(filter: values) -> result<u32, error>;
+
+  /// Waits for the next event of a subscription.
+  ///
+  /// Returns the oldest event that has not been taken yet, at once if there is one. Returns null
+  /// when no event came in time. The wait also ends when the script is stopped.
+  ///
+  /// @param sub  What `event.subscribe` returned.
+  /// @param ms   The longest time to wait, in milliseconds. 0 only looks, without waiting.
+  /// @error      The id is not a subscription of this script.
+  /// @example    const [ev, err] = event.wait(sub, 5000);
+  ///             if (ev) log.info(new Date(ev.time), ev.values.count);
+  wait: func(sub: u32, ms: u32) -> result<option<event>, error>;
+
+  /// Ends a subscription. Events that were not taken are dropped.
+  ///
+  /// @param sub  What `event.subscribe` returned.
+  /// @error      The id is not a subscription of this script.
+  /// @example    const err = event.unsubscribe(sub);
+  unsubscribe: func(sub: u32) -> result<_, error>;
+}

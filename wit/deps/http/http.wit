@@ -1,0 +1,161 @@
+package host:http@0.1.0;
+
+/// HTTP requests to other hosts: webhooks, chat notifications, cloud REST APIs. This package sends data off the camera, to wherever the script says.
+interface client {
+  /// Why a call gave no answer.
+  record error {
+    /// 1: an argument is not valid (URL, method, header, option). 2: the address is this camera
+    /// itself (loopback, link-local or one of its own addresses), which this package never calls.
+    /// 3: the host name was not found (DNS). 4: no connection, or it broke. 5: TLS failed, for
+    /// example the certificate is not trusted. 6: no answer in time. 7: too large (request body,
+    /// answer or its headers). 8: the run was stopped. 9: too many redirects, or a redirect to
+    /// something that is not http or https. 10: the answer is not valid HTTP. 0: the package is
+    /// not available.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// Header lines, written as an object in a script: { "Authorization": "Bearer abc", "Accept": "application/json" }.
+  ///
+  /// In a response the names are in lower case ("content-type"), and a header that came more
+  /// than once has its values joined with ", ".
+  type headers = list<tuple<string, string>>;
+
+  /// A request body: text (sent as UTF-8) or bytes (a Uint8Array).
+  variant body {
+    /// Text, sent as UTF-8.
+    text(string),
+    /// Bytes, sent as they are.
+    bytes(list<u8>),
+  }
+
+  /// What `http.request` sends. Only `url` is required.
+  record options {
+    /// The address, starting with "http://" or "https://".
+    url: string,
+    /// "GET" (the default), "POST", "PUT", "PATCH", "DELETE", "HEAD" or "OPTIONS".
+    method: option<string>,
+    /// Request headers. At most 32, each at most 8 KB.
+    headers: option<headers>,
+    /// The request body, text or a Uint8Array, at most 4 MB. Not with GET and HEAD.
+    body: option<body>,
+    /// The longest time for the whole call in milliseconds, at most 300000. Default: 30000.
+    timeout-ms: option<u32>,
+    /// true switches off the certificate check of https for this one call: the answer can then come from anyone. Default: false.
+    insecure: option<bool>,
+  }
+
+  /// An answer with its body as text.
+  record response {
+    /// HTTP status, for example 200, 404 or 500.
+    status: u32,
+    /// The address that answered: the one asked for, or the last one after redirects.
+    url: string,
+    /// The headers of the answer, names in lower case: `res.headers["content-type"]`.
+    headers: headers,
+    /// The body as text (UTF-8). Bytes that are not text arrive as replacement characters.
+    body: string,
+  }
+
+  /// An answer with its body as bytes.
+  record bytes-response {
+    /// HTTP status, for example 200, 404 or 500.
+    status: u32,
+    /// The address that answered: the one asked for, or the last one after redirects.
+    url: string,
+    /// The headers of the answer, names in lower case: `res.headers["content-type"]`.
+    headers: headers,
+    /// The body as it came, for example a picture.
+    bytes: list<u8>,
+  }
+
+  /// Sends a GET request to another host and returns the answer with its body as text.
+  ///
+  /// This sends data off the camera: the request goes to whatever host the URL names, on the
+  /// local network or the internet. There is no list of allowed hosts.
+  ///
+  /// Any HTTP answer is a value, also 404 or 500: check `status`. `err` is set only when there
+  /// is no usable answer (bad URL, name not found, no connection, certificate not trusted,
+  /// timeout, too large, run stopped).
+  ///
+  /// Rules of every call of this package: only http and https. https checks the server's
+  /// certificate against the camera's list of trusted authorities; a self-signed server gives
+  /// err code 5. The camera itself cannot be called (localhost, 127.x.x.x, link-local and the
+  /// camera's own addresses give err code 2): use the `vapix` package for the camera's own API.
+  /// Up to 5 redirects are followed, each checked by the same rules. The answer is at most 4 MB,
+  /// the wait at most 30 seconds (`http.request` can change it). No cookies are kept, and the
+  /// camera's proxy setting is not used. The User-Agent is "MicroApps/<version>".
+  ///
+  /// @param url      The address, starting with "http://" or "https://". Characters outside ASCII
+  ///                 and spaces must be percent-encoded (`encodeURIComponent`).
+  /// @param headers  Request headers as an object, or leave it out.
+  /// @error          The URL is not valid or names this camera, no answer came in time, the
+  ///                 certificate is not trusted, or the answer is too large.
+  /// @example        const [res, err] = http.get("https://api.example.com/v1/status", { Accept: "application/json" });
+  ///                 if (!err && res.status === 200) log.info(JSON.parse(res.body));
+  get: func(url: string, headers: option<headers>) -> result<response, error>;
+
+  /// Sends a GET request to another host and returns the answer with its body as bytes.
+  ///
+  /// For pictures and other answers that are not text. The rules of `http.get` apply: the
+  /// request leaves the camera, every HTTP answer is a value with its `status`, the camera
+  /// itself cannot be called, and the answer is at most 4 MB.
+  ///
+  /// @param url      The address, starting with "http://" or "https://".
+  /// @param headers  Request headers as an object, or leave it out.
+  /// @error          The URL is not valid or names this camera, no answer came in time, the
+  ///                 certificate is not trusted, or the answer is too large.
+  /// @example        const [res, err] = http.getBytes("https://example.com/logo.png");
+  ///                 if (!err && res.status === 200) log.info(res.headers["content-type"], res.bytes.length, "bytes");
+  get-bytes: func(url: string, headers: option<headers>) -> result<bytes-response, error>;
+
+  /// Sends a POST request with a body to another host: a webhook, a chat message, a REST call.
+  ///
+  /// This sends the body off the camera, to whatever host the URL names. The rules of `http.get`
+  /// apply: every HTTP answer is a value with its `status`, the camera itself cannot be called,
+  /// and the answer is at most 4 MB. A redirect with status 301, 302 or 303 is followed with a
+  /// GET, as browsers do; 307 and 308 send the body again.
+  ///
+  /// @param url           The address, starting with "http://" or "https://".
+  /// @param body          The request body: text such as `JSON.stringify({ ... })`, or a
+  ///                      Uint8Array (a picture). At most 4 MB.
+  /// @param content-type  The Content-Type of the body, for example "application/json".
+  /// @param headers       Further request headers as an object, or leave it out.
+  /// @error               The URL is not valid or names this camera, the body is too large, no
+  ///                      answer came in time, or the certificate is not trusted.
+  /// @example             const [res, err] = http.post("https://hooks.example.com/T123", JSON.stringify({ text: "Motion at the gate" }), "application/json");
+  ///                      if (err) log.error(err.message); else log.info(res.status);
+  post: func(url: string, body: body, content-type: string, headers: option<headers>) -> result<response, error>;
+
+  /// Sends a request with any method and options, and returns the answer with its body as text.
+  ///
+  /// The general form of `http.get` and `http.post`, with the same rules: the request leaves
+  /// the camera, every HTTP answer is a value with its `status`, the camera itself cannot be
+  /// called. A body without a "Content-Type" header is sent as "text/plain; charset=utf-8"
+  /// (text) or "application/octet-stream" (bytes). `insecure: true` switches off the
+  /// certificate check of https for this one call, for a server with a self-signed
+  /// certificate: the connection is still encrypted, but the answer can come from anyone.
+  ///
+  /// @param options  What to send: { url, method, headers, body, timeoutMs, insecure }. Only
+  ///                 `url` is required.
+  /// @error          An option is not valid, the URL names this camera, no answer came in time,
+  ///                 the certificate is not trusted, or the body or the answer is too large.
+  /// @example        const [res, err] = http.request({ method: "PUT", url: "https://api.example.com/v1/things/7", headers: { Authorization: "Bearer " + token }, body: JSON.stringify({ on: true }), timeoutMs: 5000 });
+  ///                 if (err) log.error(err.code, err.message); else log.info(res.status, res.body);
+  request: func(options: options) -> result<response, error>;
+
+  /// Sends a request with any method and options, and returns the answer with its body as bytes.
+  ///
+  /// Like `http.request`, for answers that are not text. The same rules apply: the request
+  /// leaves the camera, every HTTP answer is a value with its `status`, the camera itself cannot
+  /// be called.
+  ///
+  /// @param options  What to send: { url, method, headers, body, timeoutMs, insecure }. Only
+  ///                 `url` is required.
+  /// @error          An option is not valid, the URL names this camera, no answer came in time,
+  ///                 the certificate is not trusted, or the body or the answer is too large.
+  /// @example        const [res, err] = http.requestBytes({ method: "POST", url: "https://api.example.com/v1/render", body: JSON.stringify({ size: 64 }), headers: { "Content-Type": "application/json" } });
+  ///                 if (!err && res.status === 200) log.info(res.bytes.length, "bytes");
+  request-bytes: func(options: options) -> result<bytes-response, error>;
+}

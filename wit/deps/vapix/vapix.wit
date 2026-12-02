@@ -1,0 +1,79 @@
+package host:vapix@0.1.0;
+
+/// The camera's own VAPIX HTTP API (the /axis-cgi/... endpoints), called from inside the device.
+interface http {
+  /// Why a call failed.
+  record error {
+    /// 1: wrong path or content type. 2: the camera gave no service account. 3: no connection, or
+    /// it broke. 4: the run ended before the answer came. 5: the answer is too large. 6: the
+    /// answer is not valid HTTP.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// What the camera answered.
+  record response {
+    /// HTTP status, for example 200, 400 or 404.
+    status: u32,
+    /// The Content-Type header of the answer, for example "application/json". Empty when the
+    /// answer has none.
+    content-type: string,
+    /// The body of the answer as text.
+    body: string,
+  }
+
+  /// What the camera answered, with the body as bytes.
+  record bytes-response {
+    /// HTTP status, for example 200, 400 or 404.
+    status: u32,
+    /// The Content-Type header of the answer, for example "image/jpeg". Empty when the answer
+    /// has none.
+    content-type: string,
+    /// The body of the answer, unchanged.
+    bytes: list<u8>,
+  }
+
+  /// Sends a GET request to this camera's VAPIX API.
+  ///
+  /// The request always goes to the camera the script runs on. It is sent as the VAPIX service
+  /// account that the camera creates for this app, which has administrator rights: a call can
+  /// change settings as well as read them. The script never sees the account's password.
+  ///
+  /// Any answer of the camera is a value, also a status such as 400 or 404: check `status`.
+  /// `err` is set only when no answer came. The body is text: at most 4 MB, and bytes that are
+  /// not UTF-8 text (an image, for example) arrive as replacement characters: fetch a binary
+  /// answer with `vapix.getBytes`.
+  ///
+  /// @param path  Path and query, starting with "/", for example
+  ///              "/axis-cgi/param.cgi?action=list&group=Brand". No host name. Characters outside
+  ///              ASCII and spaces must be percent-encoded (`encodeURIComponent`).
+  /// @error       The path is not valid, the camera did not answer in time, or the answer is too large.
+  /// @example     const [res, err] = vapix.get("/axis-cgi/param.cgi?action=list&group=Brand");
+  get: func(path: string) -> result<response, error>;
+
+  /// Sends a POST request with a text body to this camera's VAPIX API.
+  ///
+  /// Most newer VAPIX endpoints take a JSON body with `apiVersion` and `method`. The rules of
+  /// `vapix.get` apply: the request goes to this camera only, it has administrator rights, and
+  /// every answer of the camera is a value with its `status`.
+  ///
+  /// @param path          Path and query, starting with "/", for example "/axis-cgi/basicdeviceinfo.cgi".
+  /// @param body          The request body, for example `JSON.stringify({ ... })`.
+  /// @param content-type  The Content-Type of the body, for example "application/json".
+  /// @error               The path is not valid, the camera did not answer in time, or the answer is too large.
+  /// @example             const [res, err] = vapix.post("/axis-cgi/basicdeviceinfo.cgi", JSON.stringify({ apiVersion: "1.0", method: "getAllProperties" }), "application/json");
+  post: func(path: string, body: string, content-type: string) -> result<response, error>;
+
+  /// Sends a GET request to this camera's VAPIX API and returns the body as bytes.
+  ///
+  /// For answers that are not text, such as a snapshot from "/axis-cgi/jpg/image.cgi". The rules
+  /// of `vapix.get` apply: the request goes to this camera only, it has administrator rights, and
+  /// every answer of the camera is a value with its `status`. The body is at most 4 MB. A script
+  /// has 32 MB of memory: do not keep many large answers at once.
+  ///
+  /// @param path  Path and query, starting with "/", for example "/axis-cgi/jpg/image.cgi?resolution=640x360".
+  /// @error       The path is not valid, the camera did not answer in time, or the answer is larger than 4 MB.
+  /// @example     const [res, err] = vapix.getBytes("/axis-cgi/jpg/image.cgi?resolution=640x360");
+  get-bytes: func(path: string) -> result<bytes-response, error>;
+}
