@@ -1,5 +1,5 @@
 // Declare an event of our own, subscribe to it, send it three times and read what arrives.
-const topic = { "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": "MicroAppExample" };
+const topic = { "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": "MicroServicesExample" };
 const [id, err] = event.declare({ ...topic, count: 0 }, true);
 if (err) throw new Error(err.message);
 // `count: null` asks for the value of count, whatever it is.

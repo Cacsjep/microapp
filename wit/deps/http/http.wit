@@ -85,7 +85,7 @@ interface client {
   /// camera's own addresses give err code 2): use the `vapix` package for the camera's own API.
   /// Up to 5 redirects are followed, each checked by the same rules. The answer is at most 4 MB,
   /// the wait at most 30 seconds (`http.request` can change it). No cookies are kept, and the
-  /// camera's proxy setting is not used. The User-Agent is "MicroApps/<version>".
+  /// camera's proxy setting is not used. The User-Agent is "MicroServices/<version>".
   ///
   /// @param url      The address, starting with "http://" or "https://". Characters outside ASCII
   ///                 and spaces must be percent-encoded (`encodeURIComponent`).

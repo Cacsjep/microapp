@@ -733,7 +733,7 @@ struct Fake(PathBuf);
 
 impl Fake {
     fn new() -> Result<Fake, String> {
-        let path = std::env::temp_dir().join("microapp-storage");
+        let path = std::env::temp_dir().join("microservices-storage");
         std::fs::create_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         Ok(Fake(path))
     }

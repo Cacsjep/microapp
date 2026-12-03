@@ -2,7 +2,7 @@
 //   node scripts/camrun.mjs tests/datahub.js
 import { test, assert, summary } from "std/test";
 
-const OWN = "acap.microapp.topic2";
+const OWN = "acap.microservices.topic2";
 const DEVICE = "com.axis.device.cpu.utilization.v1";
 /** @param {string[]} list */
 const own = (list) => list.filter((t) => t.startsWith("acap."));
@@ -118,12 +118,12 @@ if (sub !== null && out !== null) {
 
 test("writer and subscribe: error cases", () => {
   const [w1, e1] = datahub.writer("com.example.mine");
-  assert.ok(w1 === null && e1 !== null && e1.code === 0, "writer outside acap.microapp. is an error with code 0, got " + say(e1));
-  const [w2, e2] = datahub.writer("acap.microapp.not_in_the_manifest");
+  assert.ok(w1 === null && e1 !== null && e1.code === 0, "writer outside acap.microservices. is an error with code 0, got " + say(e1));
+  const [w2, e2] = datahub.writer("acap.microservices.not_in_the_manifest");
   if (e2) {
     assert.ok(w2 === null && e2.code === 1023, "writer for an own topic that the manifest does not name is refused with 1023, got " + say(e2));
   } else {
-    log.warn("note  this device lets the app publish on any topic below acap.microapp. (newer AXIS OS)");
+    log.warn("note  this device lets the app publish on any topic below acap.microservices. (newer AXIS OS)");
     datahub.close(w2);
   }
   const [w3, e3] = datahub.writer("");
@@ -164,8 +164,8 @@ test("a wrong argument type throws a TypeError", () => {
 // Left open on purpose: the end of the run must close them and remove the topic. The next run of
 // this test sees it in "no topic of a script is left from an earlier run".
 test("a writer and a subscription are left open for the end of the run", () => {
-  assert.noError(datahub.writer("acap.microapp.topic16")[1], "writer");
-  assert.noError(datahub.subscribe("acap.microapp.topic16")[1], "subscribe");
+  assert.noError(datahub.writer("acap.microservices.topic16")[1], "writer");
+  assert.noError(datahub.subscribe("acap.microservices.topic16")[1], "subscribe");
 });
 
 if (summary().failed) throw new Error("datahub test failed");

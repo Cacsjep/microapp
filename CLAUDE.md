@@ -1,6 +1,6 @@
-# Micro Apps ACAP
+# Micro Services ACAP
 
-One ACAP (app id `microapp`, shown as "Micro Apps") on an Axis camera: a page with a code editor where
+One ACAP (app id `microservices`, shown as "Micro Services") on an Axis camera: a page with a code editor where
 you type JavaScript, press Run, and the script runs on the camera in a sandbox and talks to the device
 through our own binding packages. The UI design draft is `ui_html/editor.html`.
 
@@ -125,8 +125,8 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   `npm run dev:camera` uses the app on the camera, so UI changes need no redeploy.
 - `node scripts/uicheck.mjs <url>` checks the page in headless Edge (completion, the null check of the
   pair, runs, Stop, docs). `node scripts/probe.mjs <url> <snippet.js>` evaluates a snippet in the page.
-- Dev camera: 10.0.0.48 (P3265-V, AXIS OS 12). App: `https://10.0.0.48/local/microapp/ui/`, log:
-  `/axis-cgi/admin/systemlog.cgi?appname=microapp`. The camera has PreventDoSAttack on: about 5 requests
+- Dev camera: 10.0.0.48 (P3265-V, AXIS OS 12). App: `https://10.0.0.48/local/microservices/ui/`, log:
+  `/axis-cgi/admin/systemlog.cgi?appname=microservices`. The camera has PreventDoSAttack on: about 5 requests
   to the same URL in 30 s block the client for minutes, so repeated calls carry a changing query.
 
 ## Things that already cost time

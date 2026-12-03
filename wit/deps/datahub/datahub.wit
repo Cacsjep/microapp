@@ -29,7 +29,7 @@ interface hub {
   ///
   /// A topic is a named channel for messages. Topics of the device start with "com.axis.",
   /// for example "com.axis.device.cpu.utilization.v1". Topics of scripts start with
-  /// "acap.microapp." and exist only while a writer for them is open, so the list can change
+  /// "acap.microservices." and exist only while a writer for them is open, so the list can change
   /// from one call to the next.
   ///
   /// @error    The Device Data Hub does not answer.
@@ -56,9 +56,9 @@ interface hub {
   /// the run.
   ///
   /// @param topic  Topic name: a topic of the device such as "com.axis.device.cpu.utilization.v1",
-  ///               or a topic of a script such as "acap.microapp.topic1".
+  ///               or a topic of a script such as "acap.microservices.topic1".
   /// @error        The name is not valid or the Device Data Hub does not answer.
-  /// @example      const [sub, err] = datahub.subscribe("acap.microapp.topic1");
+  /// @example      const [sub, err] = datahub.subscribe("acap.microservices.topic1");
   ///               if (err) throw new Error(err.message);
   subscribe: func(topic: string) -> result<u32, error>;
 
@@ -84,15 +84,15 @@ interface hub {
 
   /// Opens a writer for one of the app's own topics, so the script can publish messages on it.
   ///
-  /// The device lets an app publish only below its own name, "acap.microapp.", and on AXIS OS 12
+  /// The device lets an app publish only below its own name, "acap.microservices.", and on AXIS OS 12
   /// only on the topics that the app's manifest names. There are sixteen of them:
-  /// "acap.microapp.topic1" to "acap.microapp.topic16". Pick one per kind of message. The topic
+  /// "acap.microservices.topic1" to "acap.microservices.topic16". Pick one per kind of message. The topic
   /// is created when its first writer opens and removed when its last writer closes or the run
   /// ends. A run can hold 16 writers, and all of them close with the run.
   ///
-  /// @param topic  Topic name, "acap.microapp.topic1" to "acap.microapp.topic16".
+  /// @param topic  Topic name, "acap.microservices.topic1" to "acap.microservices.topic16".
   /// @error        The name is not one of the app's own topics, or the device refuses to create it.
-  /// @example      const [out, err] = datahub.writer("acap.microapp.topic1");
+  /// @example      const [out, err] = datahub.writer("acap.microservices.topic1");
   ///               if (err) throw new Error(err.message);
   writer: func(topic: string) -> result<u32, error>;
 

@@ -1,5 +1,5 @@
 {
-  "name": "microapp-website",
+  "name": "microservices-website",
   "type": "module",
   "private": true,
   "scripts": {

@@ -57,12 +57,12 @@ test("params of a group that does not exist is an err", () => {
 });
 
 test("setParam writes a value (the same one again), and refuses an unknown parameter", () => {
-  const [before, err] = params("Microapp.Greeting");
+  const [before, err] = params("Microservices.Greeting");
   assert.noError(err, "read");
   if (!before) return;
-  const value = before["root.Microapp.Greeting"];
-  assert.noError(setParam("Microapp.Greeting", value), "write with a short name");
-  assert.noError(setParam("root.Microapp.Greeting", value), "write with root.");
+  const value = before["root.Microservices.Greeting"];
+  assert.noError(setParam("Microservices.Greeting", value), "write with a short name");
+  assert.noError(setParam("root.Microservices.Greeting", value), "write with root.");
   const bad = setParam("NoSuchGroup.AtAll", 1);
   assert.equal(bad && bad.code, 9);
   log.info("setParam err: " + JSON.stringify(bad));

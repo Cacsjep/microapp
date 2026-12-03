@@ -24,7 +24,7 @@ test("set writes an app parameter, get reads it back", () => {
 // The camera's own parameter list must show the new value (asked through the vapix package, if the device has it).
 if (typeof vapix !== "undefined") {
   test("the camera's parameter list shows the new value", () => {
-    const res = assert.value(vapix.get("/axis-cgi/param.cgi?action=list&group=Microapp.Greeting"), "param.cgi");
+    const res = assert.value(vapix.get("/axis-cgi/param.cgi?action=list&group=Microservices.Greeting"), "param.cgi");
     assert.ok(res.body.includes(value), "the list has the value, got " + res.body.trim());
   });
 }

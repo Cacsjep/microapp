@@ -1,4 +1,4 @@
-# Build image for the Micro App ACAP: the ACAP Native SDK plus Rust (aarch64 host, WASM engine),
+# Build image for the Micro Services ACAP: the ACAP Native SDK plus Rust (aarch64 host, WASM engine),
 # wasi-sdk (QuickJS is C and is compiled to WASM) and the manifest schema 2.2.0, which SDK 12.5.0
 # does not bundle (Axis' guide "Use newer manifest schema in old SDK"). build.ps1 builds this image
 # once; scripts/docker-build.sh then copies the project into a container of it (to /src, no folder

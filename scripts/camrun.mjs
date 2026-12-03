@@ -28,7 +28,7 @@ if (!local) {
     const m = /^\s*([A-Za-z_]+)\s*[:=]\s*(.*)$/.exec(line)
     if (m) env[m[1].toLowerCase()] = m[2].trim()
   }
-  base = 'https://' + env.ip + '/local/microapp'
+  base = 'https://' + env.ip + '/local/microservices'
   headers.Authorization = 'Basic ' + Buffer.from(env.username + ':' + env.password).toString('base64')
   headers.Origin = 'https://' + env.ip
 }

@@ -155,7 +155,7 @@ if (standIn) {
     assert.ok(res.url === SERVER + "/echo?a=1" && res.headers["content-type"] === "application/json", "response: url, headers in lower case, got " + JSON.stringify(res.headers));
     assert.equal(res.headers["x-dup"], "one, two", "response: a repeated header is joined");
     assert.ok(Object.isFrozen(res) && Object.isFrozen(res.headers), "response is frozen");
-    assert.ok(/^MicroApps\/\d+\.\d+\.\d+$/.test(echo.headers["user-agent"]), "User-Agent is MicroApps/<version>, got " + echo.headers["user-agent"]);
+    assert.ok(/^MicroServices\/\d+\.\d+\.\d+$/.test(echo.headers["user-agent"]), "User-Agent is MicroServices/<version>, got " + echo.headers["user-agent"]);
     assert.ok(!("authorization" in echo.headers) && !("cookie" in echo.headers) && !("expect" in echo.headers), "nothing of the host is sent (no Authorization, Cookie, Expect), got " + Object.keys(echo.headers).join(" "));
     for (const status of [204, 400, 404, 500, 503]) {
       const [r, e] = http.get(SERVER + "/status/" + status);
@@ -245,7 +245,7 @@ if (standIn) {
     // The camera's own network address.
     refused("get of the camera's own address http://" + camera + "/", http.get("http://" + camera + "/axis-cgi/basicdeviceinfo.cgi"), 2);
     refused("https of the camera's own address", http.request({ url: "https://" + camera + "/", insecure: true }), 2);
-    refused("redirect to the camera's own address", http.get(SERVER + "/redirect-to?url=" + encodeURIComponent("http://" + camera + "/local/microapp/api/info")), 2);
+    refused("redirect to the camera's own address", http.get(SERVER + "/redirect-to?url=" + encodeURIComponent("http://" + camera + "/local/microservices/api/info")), 2);
     // Addresses that only a name lookup turns into loopback (the C library reads these as 127.0.0.1).
     for (const url of ["http://2130706433:2719/", "http://0x7f.0.0.1:2719/", "http://127.1:2719/", "http://0177.0.0.1:2719/"]) {
       refused("get " + url, http.get(url), 2);

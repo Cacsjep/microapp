@@ -42,7 +42,7 @@ jobs:
         with:
           context: .
           load: true
-          tags: microapp-build
+          tags: microservices-build
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -58,7 +58,7 @@ jobs:
       - name: Engine, host and package
         run: |
           mkdir -p .ci/target .ci/registry
-          docker run --rm -v "$PWD:/src" -v "$PWD/.ci/target:/target" -v "$PWD/.ci/registry:/opt/rust/cargo/registry" microapp-build bash scripts/build.sh
+          docker run --rm -v "$PWD:/src" -v "$PWD/.ci/target:/target" -v "$PWD/.ci/registry:/opt/rust/cargo/registry" microservices-build bash scripts/build.sh
           sudo chown -R "$(id -u):$(id -g)" build .ci
           ls -l build/*.eap
 
@@ -83,4 +83,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" *.eap --repo "$GITHUB_REPOSITORY" --title "Micro Apps $TAG" --generate-notes
+        run: gh release create "$TAG" *.eap --repo "$GITHUB_REPOSITORY" --title "Micro Services $TAG" --generate-notes

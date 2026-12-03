@@ -21,7 +21,7 @@ function draw(done, answer) {
   overlay.rect(panel, 0, 0, W, H, "#000000d0", 0);
   overlay.rect(panel, 0, 0, W, H, YELLOW, 3);
   overlay.text(panel, 28, 20, "Advent of Code 2026, day 1: Dusty Shed", 34, WHITE);
-  overlay.text(panel, 28, 66, "solved on this camera by a Micro Apps script", 20, GREY);
+  overlay.text(panel, 28, 66, "solved on this camera by a Micro Services script", 20, GREY);
   overlay.text(panel, 28, 104, "containers scanned: " + done + " of " + ids.length, 22, WHITE);
   overlay.rect(panel, 28, 140, W - 56, 6, "#3a3a3c", 0);
   overlay.rect(panel, 28, 140, Math.round(((W - 56) * done) / ids.length), 6, YELLOW, 0);

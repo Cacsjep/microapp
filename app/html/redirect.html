@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>Micro Apps</title>
+  <title>Micro Services</title>
   <style>
     html, body { height: 100%; margin: 0 }
     body { display: flex; align-items: center; justify-content: center; background: #000; color: #eee;
@@ -24,7 +24,7 @@
        so this page waits until the app answers and then goes there. -->
   <div id="box">
     <div class="spin"></div>
-    <h1 id="title">Micro Apps is starting</h1>
+    <h1 id="title">Micro Services is starting</h1>
     <p id="text">This usually takes a few seconds.</p>
   </div>
   <script>
@@ -43,7 +43,7 @@
             waited += 1000
             if (waited >= 60000) {
               document.getElementById('box').className = 'failed'
-              document.getElementById('title').textContent = 'Micro Apps does not answer'
+              document.getElementById('title').textContent = 'Micro Services does not answer'
               document.getElementById('text').innerHTML = 'Check the app on the camera’s Apps page and its log, then <a href="">try again</a>.'
               return
             }

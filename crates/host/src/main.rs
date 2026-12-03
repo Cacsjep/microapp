@@ -1,4 +1,4 @@
-//! Micro Apps host: an ACAP that runs scripts in a sandboxed script engine and serves the editor
+//! Micro Services host: an ACAP that runs scripts in a sandboxed script engine and serves the editor
 //! for them. It listens on localhost only; the camera's reverse proxy stands in front of it and
 //! lets administrators through.
 
@@ -14,10 +14,10 @@ mod run;
 use http::{json, Answer, Request, Response};
 use std::sync::Arc;
 
-pub const APP_NAME: &str = "microapp";
+pub const APP_NAME: &str = "microservices";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Path of the app behind the camera's reverse proxy. The camera forwards the whole path.
-const MOUNT: &str = "/local/microapp/";
+const MOUNT: &str = "/local/microservices/";
 
 /// The editor's files and the example scripts, embedded by build.rs.
 mod embedded {
@@ -73,7 +73,7 @@ fn main() {
     // The list of background scripts lives beside the folder of the files.
     let background = background::Background::start(format!("{}.background", files_root.trim_end_matches(['/', '\\'])), runner.clone(), files.clone(), sources);
     let app = App { runner, packages, files, background, dev };
-    eprintln!("Micro Apps {VERSION} listening on {addr}, packages: {}", available.join(", "));
+    eprintln!("Micro Services {VERSION} listening on {addr}, packages: {}", available.join(", "));
     if let Err(e) = http::serve(&addr, move |request| app.handle(request)) {
         eprintln!("cannot listen on {addr}: {e}");
         std::process::exit(1);
@@ -268,7 +268,7 @@ impl App {
             None => "null".into(),
         };
         format!(
-            "{{\"name\":\"Micro Apps\",\"version\":{},\"engine\":\"QuickJS\",\"memoryBytes\":{},\"run\":{},\"limits\":{{\"memoryBytes\":{},\"memoryPoolBytes\":{},\"lines\":{},\"outputBytes\":{},\"fileBytes\":{}}},\"packages\":[{}]}}",
+            "{{\"name\":\"Micro Services\",\"version\":{},\"engine\":\"QuickJS\",\"memoryBytes\":{},\"run\":{},\"limits\":{{\"memoryBytes\":{},\"memoryPoolBytes\":{},\"lines\":{},\"outputBytes\":{},\"fileBytes\":{}}},\"packages\":[{}]}}",
             json(VERSION),
             resident_memory().map(|b| b.to_string()).unwrap_or_else(|| "null".into()),
             active,

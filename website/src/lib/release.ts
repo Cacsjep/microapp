@@ -2,7 +2,7 @@
 // the limit for anonymous requests; the page reads it again in the browser, so a new release shows without a rebuild.
 
 // The repository on GitHub. The one place to change when it is named differently (and `base` in astro.config.mjs).
-export const repo = 'Cacsjep/microapp';
+export const repo = 'Cacsjep/microservices';
 export const repoUrl = `https://github.com/${repo}`;
 export const releasePage = `${repoUrl}/releases/latest`;
 

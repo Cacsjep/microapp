@@ -31,7 +31,7 @@ SDK_AR=$(unset LD_LIBRARY_PATH; . /opt/axis/acapsdk/environment-setup* >/dev/nul
 [ -n "$SDK_CC" ] || { echo "error: the SDK environment gave no compiler" >&2; exit 1; }
 export CC_aarch64_unknown_linux_gnu="$SDK_CC" AR_aarch64_unknown_linux_gnu="$SDK_AR"
 cargo build --release -p host --target aarch64-unknown-linux-gnu --no-default-features --features embed
-BIN=/target/aarch64-unknown-linux-gnu/release/microapp
+BIN=/target/aarch64-unknown-linux-gnu/release/microservices
 
 echo "== libraries the binary needs to load (no Axis library may be here)"
 NEEDED=$(readelf -d "$BIN" | grep NEEDED || true)
@@ -45,7 +45,7 @@ echo "== package"
 STAGE=/tmp/stage
 rm -rf "$STAGE" && mkdir -p "$STAGE"
 cp -r app/. "$STAGE/"
-cp "$BIN" "$STAGE/microapp"
+cp "$BIN" "$STAGE/microservices"
 (
   cd "$STAGE"
   . /opt/axis/acapsdk/environment-setup* >/dev/null

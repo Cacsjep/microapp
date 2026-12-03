@@ -1,11 +1,11 @@
 [package]
 name = "host"
-description = "The Micro App host: runs scripts in the WASM script engine and serves the editor"
+description = "The Micro Services host: runs scripts in the WASM script engine and serves the editor"
 version.workspace = true
 edition.workspace = true
 
 [[bin]]
-name = "microapp"
+name = "microservices"
 path = "src/main.rs"
 
 [features]

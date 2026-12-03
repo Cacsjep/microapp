@@ -6,6 +6,6 @@ camera.env
 .env
 .env.local
 *.eap
-app/microapp
+app/microservices
 website/.astro
 .ci

@@ -38,7 +38,7 @@ test("a wrong argument type throws a TypeError", () => {
 });
 
 if (disks && disks.length === 0) log.warn("this camera lists no storage at all");
-const dir = "microapp-test";
+const dir = "microservices-test";
 for (const d of disks || []) {
   log.info("--- " + d.id + ": available " + d.available + ", writable " + d.writable + ", full " + d.full);
   if (!d.available) {

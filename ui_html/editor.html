@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Micro App Host · UI draft</title>
+<title>Micro Services Host · UI draft</title>
 <!--
   UI draft for the goal 1 editor page, in the design language of G:\cameravms (NAVE):
   one black page, surfaces with controls in notches cut from their edges, strips for lists, one yellow accent.
@@ -351,9 +351,9 @@ const fnById = (id) => allFns.find((f) => f.id === id)
 let editor = null
 const plain = $('plain')
 const getCode = () => (editor ? editor.getValue() : plain.value)
-const saved = store.get('microapp.script')
+const saved = store.get('microservices.script')
 plain.value = saved == null ? STARTER : saved.replace(/\baxparameter\b/g, 'param') // scripts kept from the earlier draft
-plain.addEventListener('input', () => store.set('microapp.script', plain.value))
+plain.addEventListener('input', () => store.set('microservices.script', plain.value))
 
 function insertAtCursor(text) {
   if (editor) {
@@ -363,7 +363,7 @@ function insertAtCursor(text) {
   } else {
     const a = plain.selectionStart, b = plain.selectionEnd
     plain.setRangeText(text + '\n', a, b, 'end')
-    store.set('microapp.script', plain.value)
+    store.set('microservices.script', plain.value)
     plain.focus()
   }
 }
@@ -449,10 +449,10 @@ function startMonaco() {
         scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10, useShadows: false }, fixedOverflowWidgets: true, tabSize: 2,
         guides: { indentation: false }, contextmenu: true, mouseWheelZoom: true, useShadowDOM: false, suggestFontSize: 12, suggestLineHeight: 24, stickyScroll: { enabled: false }, 'bracketPairColorization.enabled': false,
       })
-      editor.onDidChangeModelContent(() => store.set('microapp.script', editor.getValue()))
-      editor.addAction({ id: 'microapp.run', label: 'Run', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter], run: () => toggleRun() })
+      editor.onDidChangeModelContent(() => store.set('microservices.script', editor.getValue()))
+      editor.addAction({ id: 'microservices.run', label: 'Run', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter], run: () => toggleRun() })
       editor.addAction({
-        id: 'microapp.docs', label: 'Open docs', keybindings: [monaco.KeyCode.F1],
+        id: 'microservices.docs', label: 'Open docs', keybindings: [monaco.KeyCode.F1],
         run: (ed) => { const p = ed.getPosition(); openDocs(fnAt(ed.getModel().getLineContent(p.lineNumber), p.column)) },
       })
       // Monaco is the editor of VS Code, so its keys work as they are. Two additions: F1 is our docs key, so the
@@ -466,14 +466,14 @@ function startMonaco() {
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP, () => editor.trigger('keys', 'editor.action.quickCommand', null))
       // Ctrl + mouse wheel changes the font size, as in VS Code. The size is kept between visits.
       const zoom = monaco.editor.EditorZoom
-      zoom.setZoomLevel(+store.get('microapp.zoom') || 0)
-      zoom.onDidChangeZoomLevel((level) => store.set('microapp.zoom', level))
-      monaco.editor.registerCommand('microapp.openDocs', function () { openDocs(arguments[arguments.length - 1]) })
+      zoom.setZoomLevel(+store.get('microservices.zoom') || 0)
+      zoom.onDidChangeZoomLevel((level) => store.set('microservices.zoom', level))
+      monaco.editor.registerCommand('microservices.openDocs', function () { openDocs(arguments[arguments.length - 1]) })
       monaco.languages.registerHoverProvider('javascript', {
         provideHover(model, pos) {
           const id = fnAt(model.getLineContent(pos.lineNumber), pos.column)
           if (!id || !fnById(id)) return null
-          return { contents: [{ value: '[Open docs](command:microapp.openDocs?' + encodeURIComponent(JSON.stringify(id)) + ')', isTrusted: true }] }
+          return { contents: [{ value: '[Open docs](command:microservices.openDocs?' + encodeURIComponent(JSON.stringify(id)) + ')', isTrusted: true }] }
         },
       })
       editor.focus()
@@ -489,9 +489,9 @@ function setTheme(light) {
   if (light) document.documentElement.dataset.theme = 'light'
   else delete document.documentElement.dataset.theme
   if (editor) window.monaco.editor.setTheme(light ? 'nave-light' : 'nave-dark')
-  store.set('microapp.theme', light ? 'light' : 'dark')
+  store.set('microservices.theme', light ? 'light' : 'dark')
 }
-if (store.get('microapp.theme') === 'light') document.documentElement.dataset.theme = 'light'
+if (store.get('microservices.theme') === 'light') document.documentElement.dataset.theme = 'light'
 $('themeBtn').onclick = () => setTheme(!isLight())
 
 // ---- Run: in this draft a browser worker with fake parameters stands in for the camera ----
@@ -696,13 +696,13 @@ document.addEventListener('keydown', (e) => {
   }
 })
 const outPane = $('outPane')
-const keptH = +store.get('microapp.outputHeight')
+const keptH = +store.get('microservices.outputHeight')
 if (keptH > 0) outPane.style.height = keptH + 'px'
 $('split').addEventListener('pointerdown', (e) => {
   const split = e.currentTarget, y0 = e.clientY, h0 = outPane.offsetHeight
   split.setPointerCapture(e.pointerId)
   const move = (ev) => { outPane.style.height = Math.max(96, Math.min(window.innerHeight - 220, h0 + y0 - ev.clientY)) + 'px' }
-  const up = () => { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); store.set('microapp.outputHeight', outPane.offsetHeight) }
+  const up = () => { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); store.set('microservices.outputHeight', outPane.offsetHeight) }
   split.addEventListener('pointermove', move)
   split.addEventListener('pointerup', up)
 })

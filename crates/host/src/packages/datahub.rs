@@ -42,7 +42,7 @@ const MAX_WRITERS: usize = 16;
 const STEP: Duration = Duration::from_millis(100);
 /// Scripts publish on topics that start with this: the part of the hub that belongs to this app
 /// ("acap." and the app name).
-const OWN: &str = "acap.microapp.";
+const OWN: &str = "acap.microservices.";
 /// The own topics that app/manifest.json names (resources.deviceDataHub.accessControlList):
 /// OWN + "topic1" to OWN + "topic16". AXIS OS 12 (seen on 12.11) gives an app exactly the topics
 /// its manifest names, with no wildcard, so a script cannot invent a name there. Keep in step
@@ -602,7 +602,7 @@ impl Hub for Native {
         let lib = self.0.clone();
         unsafe {
             let mut error = std::ptr::null_mut();
-            let client = (lib.client_create)(c"microapp".as_ptr(), &mut error);
+            let client = (lib.client_create)(c"microservices".as_ptr(), &mut error);
             if client.is_null() {
                 return Err(lib.take(error));
             }
@@ -653,7 +653,7 @@ fn c(text: &str) -> Result<CString, HubError> {
 impl NativeConnection {
     fn label(&mut self, what: &str) -> CString {
         self.last += 1;
-        CString::new(format!("microapp {what} {}", self.last)).unwrap_or_default()
+        CString::new(format!("microservices {what} {}", self.last)).unwrap_or_default()
     }
 }
 
@@ -732,7 +732,7 @@ impl Connection for NativeConnection {
         let label = self.label("writer");
         // `name()` has refused quotes and backslashes, so the name needs no escaping.
         // The form of the Axis example (object_detector.c). An empty schema allows every object.
-        let definition = c(&format!("{{\"topic_name\":\"{topic}\",\"description\":\"Published by a Micro Apps script\",\"version\":\"1.0.0\",\"data_schema\":{{}}}}"))?;
+        let definition = c(&format!("{{\"topic_name\":\"{topic}\",\"description\":\"Published by a Micro Services script\",\"version\":\"1.0.0\",\"data_schema\":{{}}}}"))?;
         let topic = c(topic)?;
         unsafe {
             let mut error = std::ptr::null_mut();
@@ -891,7 +891,7 @@ impl Connection for FakeConnection {
 
     fn describe(&mut self, topic: &str) -> Result<String, HubError> {
         if topic == FAKE_TOPIC || lock(&self.0.topics).contains_key(topic) {
-            let description = if topic == FAKE_TOPIC { "CPU utilization information" } else { "Published by a Micro Apps script" };
+            let description = if topic == FAKE_TOPIC { "CPU utilization information" } else { "Published by a Micro Services script" };
             Ok(format!("{{\"description\":\"{description}\",\"keys\":[],\"qos\":{{\"durability\":\"VOLATILE\"}}}}"))
         } else {
             Err(HubError { code: NATIVE + 7, message: format!("Topic {topic} does not exist (DH_ERR_INVALID_TOPIC)") })
@@ -932,7 +932,7 @@ impl Connection for FakeConnection {
     fn writer(&mut self, topic: &str) -> Result<Box<dyn Writer>, HubError> {
         let number = topic.strip_prefix(OWN).and_then(|t| t.strip_prefix("topic")).and_then(|n| n.parse::<u32>().ok());
         if !number.is_some_and(|n| (1..=LISTED).contains(&n)) {
-            return Err(HubError { code: DENIED, message: "User 'acap-microapp' is not allowed to perform this action (DH_ERR_AUTHORIZATION_FAILED)".into() });
+            return Err(HubError { code: DENIED, message: "User 'acap-microservices' is not allowed to perform this action (DH_ERR_AUTHORIZATION_FAILED)".into() });
         }
         *lock(&self.0.topics).entry(topic.to_string()).or_insert(0) += 1;
         Ok(Box::new(FakeWriter { hub: self.0.clone(), topic: topic.to_string() }))

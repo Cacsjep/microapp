@@ -2,7 +2,7 @@
 // the Go-style pair, imports between files, a run, Stop, the files and docs panels.
 // Works against the Vite dev server and against a camera.
 //   node scripts/uicheck.mjs http://localhost:5174/ [screenshot.png]
-//   node scripts/uicheck.mjs https://<camera>/local/microapp/ui/ shot.png     (reads camera.env for the login)
+//   node scripts/uicheck.mjs https://<camera>/local/microservices/ui/ shot.png     (reads camera.env for the login)
 // It works in two files of its own (uicheck.js, uicheck-util.js) and removes them at the end.
 // Clicks are real mouse events, not element.click() (see NAVE's notes).
 import { spawn } from 'node:child_process'
@@ -92,7 +92,7 @@ try {
   tidy = async () => { await remove('uicheck.js').catch(() => {}); await remove('uicheck-util.js').catch(() => {}) }
   await put('uicheck.js', STARTER)
   await put('uicheck-util.js', 'export const twice = (x) => x * 2;\n')
-  await js(`localStorage.setItem('microapp.file', 'uicheck.js'); location.reload()`)
+  await js(`localStorage.setItem('microservices.file', 'uicheck.js'); location.reload()`)
   await sleep(500)
   check('reload opens the file that was open', (await until('window.__ready === true')) && (await js(`${M}.uri.path`)) === '/uicheck.js')
   const panel = await js(`document.querySelector('#filesMain').innerText.replace(/\\s+/g, ' ')`)
@@ -185,7 +185,7 @@ try {
     writeFileSync(shot, Buffer.from(png.result.data, 'base64'))
     console.log('screenshot: ' + shot)
   }
-  await js(`localStorage.removeItem('microapp.file')`)
+  await js(`localStorage.removeItem('microservices.file')`)
   await sleep(1800) // let the last change be saved before the files go
   tidy = null
   await remove('uicheck.js')

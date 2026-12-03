@@ -21,25 +21,25 @@
       "accessControlList": [
         {
           "topics": [
-            "acap.microapp.topic1",
-            "acap.microapp.topic2",
-            "acap.microapp.topic3",
-            "acap.microapp.topic4",
-            "acap.microapp.topic5",
-            "acap.microapp.topic6",
-            "acap.microapp.topic7",
-            "acap.microapp.topic8",
-            "acap.microapp.topic9",
-            "acap.microapp.topic10",
-            "acap.microapp.topic11",
-            "acap.microapp.topic12",
-            "acap.microapp.topic13",
-            "acap.microapp.topic14",
-            "acap.microapp.topic15",
-            "acap.microapp.topic16"
+            "acap.microservices.topic1",
+            "acap.microservices.topic2",
+            "acap.microservices.topic3",
+            "acap.microservices.topic4",
+            "acap.microservices.topic5",
+            "acap.microservices.topic6",
+            "acap.microservices.topic7",
+            "acap.microservices.topic8",
+            "acap.microservices.topic9",
+            "acap.microservices.topic10",
+            "acap.microservices.topic11",
+            "acap.microservices.topic12",
+            "acap.microservices.topic13",
+            "acap.microservices.topic14",
+            "acap.microservices.topic15",
+            "acap.microservices.topic16"
           ],
           "usernames": [
-            "acap-microapp"
+            "acap-microservices"
           ],
           "operations": [
             "all"
@@ -50,11 +50,11 @@
   },
   "acapPackageConf": {
     "setup": {
-      "appName": "microapp",
-      "friendlyName": "Micro Apps",
+      "appName": "microservices",
+      "friendlyName": "Micro Services",
       "vendor": "acap@acs-dev.org",
       "vendorId": "7f44c68691",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "runMode": "respawn",
       "compatibleOsVersions": [
         {
@@ -65,6 +65,13 @@
     },
     "configuration": {
       "settingPage": "redirect.html",
+      "paramConfig": [
+        {
+          "name": "Greeting",
+          "default": "hello",
+          "type": "string"
+        }
+      ],
       "reverseProxy": [
         {
           "apiPath": "ui",

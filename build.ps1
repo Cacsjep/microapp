@@ -1,4 +1,4 @@
-# Builds the Micro App ACAP into build\*.eap: the editor (ui/, with Node), then the script engine,
+# Builds the Micro Services ACAP into build\*.eap: the editor (ui/, with Node), then the script engine,
 # the host and the package inside the build container (Docker; no folder is shared with it).
 #   .\build.ps1           everything
 #   .\build.ps1 -Engine   only the script engine and the generated files in build\gen, for work on this PC
@@ -8,9 +8,9 @@ $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
 # Asked this way because a failing native command with redirected errors stops Windows PowerShell 5.1.
-if (-not (docker images -q microapp-build)) {
+if (-not (docker images -q microservices-build)) {
   Write-Host 'Building the build image (once, takes a few minutes)'
-  docker build -t microapp-build .
+  docker build -t microservices-build .
   if ($LASTEXITCODE) { throw 'docker build failed' }
 }
 if ($Engine) {

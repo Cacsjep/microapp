@@ -727,7 +727,7 @@ impl Native {
                 getifaddrs: glib::symbol(&libc, "getifaddrs")?,
                 freeifaddrs: glib::symbol(&libc, "freeifaddrs")?,
                 ca_file: None,
-                user_agent: CString::new(format!("MicroApps/{}", env!("CARGO_PKG_VERSION"))).unwrap_or_default(),
+                user_agent: CString::new(format!("MicroServices/{}", env!("CARGO_PKG_VERSION"))).unwrap_or_default(),
                 _curl: curl,
                 _libc: libc,
             };

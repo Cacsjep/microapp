@@ -3,7 +3,7 @@
 import { test, assert, summary } from "std/test";
 
 // 1. An own event: declare, subscribe, send, wait.
-const topic = { "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": "MicroAppTest" };
+const topic = { "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": "MicroServicesTest" };
 const [id, e1] = event.declare({ ...topic, count: 0, ratio: 0.5, name: "start", on: false }, true);
 const [sub, e2] = event.subscribe({ ...topic, count: null, ratio: null, name: null, on: null });
 test("declare and subscribe", () => {
@@ -21,7 +21,7 @@ if (id !== null && sub !== null) {
     assert.noError(err, "wait");
     assert.ok(ev !== null, "wait gets the event");
     const v = ev.values;
-    assert.ok(v.count === 7 && v.ratio === 2 && v.name === "hello" && v.on === true && v["tnsaxis:topic1"] === "MicroAppTest", "values, got " + JSON.stringify(v));
+    assert.ok(v.count === 7 && v.ratio === 2 && v.name === "hello" && v.on === true && v["tnsaxis:topic1"] === "MicroServicesTest", "values, got " + JSON.stringify(v));
     assert.ok(Math.abs(ev.time - Date.now()) < 60000, "time, got " + new Date(ev.time).toISOString());
   });
 

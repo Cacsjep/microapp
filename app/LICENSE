@@ -1,4 +1,4 @@
-Micro Apps
+Micro Services
 
 MIT License
 
@@ -39,7 +39,7 @@ copyright holders. The Apache License 2.0 is printed in full below.
 - media-stream-library (live view), MIT. Copyright (c) Axis Communications AB
 - Material Design Icons (pictogrammers.com), Apache-2.0
 - further Rust crates linked into the binary, under MIT, Apache-2.0 or both: see `cargo tree -p host`
-  in the source, https://github.com/Cacsjep/microapp
+  in the source, https://github.com/Cacsjep/microservices
 
 --------------------------------------------------------------------------------
 Apache License

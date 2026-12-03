@@ -24,7 +24,7 @@ export default defineConfig(({ mode }) => {
       auth: env.username + ':' + env.password,
       // The app only accepts state-changing requests from a page of the camera itself.
       headers: { Origin: origin },
-      rewrite: (path) => '/local/microapp' + path,
+      rewrite: (path) => '/local/microservices' + path,
     }
     video = { target: origin, ws: true, changeOrigin: true, secure: false, auth: env.username + ':' + env.password, headers: { Origin: origin } }
   }

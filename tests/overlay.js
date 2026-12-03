@@ -29,7 +29,7 @@ if (a === null || b === null) {
   test("a label: add, rect, text, line, show", () => {
     assert.noError(said("rect fill", overlay.rect(a, 0, 0, 640, 160, "#000000a0", 0)), "rect fill");
     assert.noError(said("rect outline", overlay.rect(a, 0, 0, 640, 160, "#ff0000", 6)), "rect outline");
-    assert.noError(said("text", overlay.text(a, 20, 16, "Micro Apps overlay", 56, "#ffffff")), "text");
+    assert.noError(said("text", overlay.text(a, 20, 16, "Micro Services overlay", 56, "#ffffff")), "text");
     assert.noError(said("line", overlay.line(a, 20, 100, 620, 100, "#00ff00", 4)), "line");
     assert.noError(said("text small", overlay.text(a, 20, 110, "run at " + new Date().toISOString(), 28, "#ffff00")), "text small");
     assert.noError(said("show", overlay.show(a)), "show");

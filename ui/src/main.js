@@ -152,7 +152,7 @@ async function openFile(path) {
   const before = current
   if (!FILES.some((f) => f.path === path) && !STD.some((f) => f.path === path)) path = (FILES.find((f) => isScript(f.path)) || FILES[0] || {}).path || null
   current = path
-  store.set('microapp.file', path || '')
+  store.set('microservices.file', path || '')
   naming = null
   const shown = path && isText(path)
   if (shown) {
@@ -472,11 +472,11 @@ function showFiles(on, keep) {
   $('files').hidden = !on
   $('filesBtn').classList.toggle('on', on)
   $('filesBtn').setAttribute('aria-pressed', String(on))
-  if (keep !== false) store.set('microapp.files', on ? '1' : '0')
+  if (keep !== false) store.set('microservices.files', on ? '1' : '0')
 }
 $('filesBtn').onclick = () => showFiles($('files').hidden)
 $('filesClose').onclick = () => showFiles(false)
-showFiles(store.get('microapp.files') !== '0' && window.innerWidth > 860, false)
+showFiles(store.get('microservices.files') !== '0' && window.innerWidth > 860, false)
 plain.addEventListener('input', () => { if (current) touched(current, plain.value) })
 
 function insertAtCursor(text) {
@@ -580,9 +580,9 @@ function startMonaco() {
         guides: { indentation: false }, contextmenu: true, mouseWheelZoom: true, useShadowDOM: false, suggestFontSize: 12, suggestLineHeight: 24, stickyScroll: { enabled: false }, bracketPairColorization: { enabled: false },
       })
       editor.onDidChangeModelContent(() => { const m = editor.getModel(); if (m) touched(decodeURIComponent(m.uri.path).slice(1), m.getValue()) })
-      editor.addAction({ id: 'microapp.run', label: 'Run', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter], run: () => toggleRun() })
+      editor.addAction({ id: 'microservices.run', label: 'Run', keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter], run: () => toggleRun() })
       editor.addAction({
-        id: 'microapp.docs', label: 'Open docs', keybindings: [monaco.KeyCode.F1],
+        id: 'microservices.docs', label: 'Open docs', keybindings: [monaco.KeyCode.F1],
         run: (ed) => { const p = ed.getPosition(); openDocs(fnAt(ed.getModel().getLineContent(p.lineNumber), p.column)) },
       })
       // Monaco is the editor of VS Code, so its keys work as they are. Two additions: F1 is our docs key, so the
@@ -596,14 +596,14 @@ function startMonaco() {
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyP, () => editor.trigger('keys', 'editor.action.quickCommand', null))
       // Ctrl + mouse wheel changes the font size, as in VS Code. The size is kept between visits.
       const zoom = monaco.editor.EditorZoom
-      zoom.setZoomLevel(+store.get('microapp.zoom') || 0)
-      zoom.onDidChangeZoomLevel((level) => store.set('microapp.zoom', level))
-      monaco.editor.registerCommand('microapp.openDocs', function () { openDocs(arguments[arguments.length - 1]) })
+      zoom.setZoomLevel(+store.get('microservices.zoom') || 0)
+      zoom.onDidChangeZoomLevel((level) => store.set('microservices.zoom', level))
+      monaco.editor.registerCommand('microservices.openDocs', function () { openDocs(arguments[arguments.length - 1]) })
       monaco.languages.registerHoverProvider('javascript', {
         provideHover(model, pos) {
           const id = fnAt(model.getLineContent(pos.lineNumber), pos.column)
           if (!id || !fnById(id)) return null
-          return { contents: [{ value: '[Open docs](command:microapp.openDocs?' + encodeURIComponent(JSON.stringify(id)) + ')', isTrusted: true }] }
+          return { contents: [{ value: '[Open docs](command:microservices.openDocs?' + encodeURIComponent(JSON.stringify(id)) + ')', isTrusted: true }] }
         },
       })
       openFile(current).then(() => { window.__ready = true })
@@ -620,9 +620,9 @@ function setTheme(light) {
   if (light) document.documentElement.dataset.theme = 'light'
   else delete document.documentElement.dataset.theme
   if (editor) window.monaco.editor.setTheme(light ? 'nave-light' : 'nave-dark')
-  store.set('microapp.theme', light ? 'light' : 'dark')
+  store.set('microservices.theme', light ? 'light' : 'dark')
 }
-if (store.get('microapp.theme') === 'light') document.documentElement.dataset.theme = 'light'
+if (store.get('microservices.theme') === 'light') document.documentElement.dataset.theme = 'light'
 $('themeBtn').onclick = () => setTheme(!isLight())
 
 // ---- Run: the script goes to the host on the camera; its output comes back as a live stream ----
@@ -963,7 +963,7 @@ function showLive(on, keep) {
   showSide()
   $('liveBtn').classList.toggle('on', on)
   $('liveBtn').setAttribute('aria-pressed', String(on))
-  if (keep !== false) store.set('microapp.live', on ? '1' : '0')
+  if (keep !== false) store.set('microservices.live', on ? '1' : '0')
   liveFails = 0
   if (on) startLive()
   else stopLive()
@@ -976,7 +976,7 @@ window.addEventListener('pagehide', stopLive)
 
 // ---- The side column on the right is as wide as you drag it ----
 for (const grip of document.querySelectorAll('[data-grip]')) {
-  const pane = grip.parentElement, key = 'microapp.' + grip.dataset.grip + 'Width'
+  const pane = grip.parentElement, key = 'microservices.' + grip.dataset.grip + 'Width'
   const kept = +store.get(key)
   if (kept > 0) pane.style.setProperty('--w', kept + 'px')
   grip.addEventListener('pointerdown', (e) => {
@@ -1003,13 +1003,13 @@ document.addEventListener('keydown', (e) => {
   }
 })
 const outPane = $('outPane')
-const keptH = +store.get('microapp.outputHeight')
+const keptH = +store.get('microservices.outputHeight')
 if (keptH > 0) outPane.style.height = keptH + 'px'
 $('split').addEventListener('pointerdown', (e) => {
   const split = e.currentTarget, y0 = e.clientY, h0 = outPane.offsetHeight
   split.setPointerCapture(e.pointerId)
   const move = (ev) => { outPane.style.height = Math.max(96, Math.min(window.innerHeight - 220, h0 + y0 - ev.clientY)) + 'px' }
-  const up = () => { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); store.set('microapp.outputHeight', outPane.offsetHeight) }
+  const up = () => { split.removeEventListener('pointermove', move); split.removeEventListener('pointerup', up); store.set('microservices.outputHeight', outPane.offsetHeight) }
   split.addEventListener('pointermove', move)
   split.addEventListener('pointerup', up)
 })
@@ -1066,11 +1066,11 @@ if (!hostDown) {
     fileProblem('The files could not be read from the camera. Reload the page.')
   }
 }
-current = store.get('microapp.file') || 'main.js'
+current = store.get('microservices.file') || 'main.js'
 // "#docs/param.get" opens the panel at that function (the linkable docs page of the spec).
 const linked = /^#docs\/?(.*)$/.exec(location.hash)
 if (linked) openDocs(decodeURIComponent(linked[1]) || null)
-if (store.get('microapp.live') === '1' && window.innerWidth > 860) showLive(true, false)
+if (store.get('microservices.live') === '1' && window.innerWidth > 860) showLive(true, false)
 if (!hostDown) await loadBackground()
 renderFiles()
 // A script that was already running when the page opened (a reload): show its output again.
