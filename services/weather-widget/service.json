@@ -1,6 +1,6 @@
 {
   "name": "Weather widget",
-  "description": "The weather of a place in the top right corner of the video: temperature, condition, wind, humidity and the next four days. Set the place at the top of the script. Start it as a background script to keep it in the video.",
+  "description": "The weather of a place in a corner of the video: temperature, condition, wind, humidity and the next four days. Set the place in the Inputs panel. Start it as a background script to keep it in the video.",
   "script": "examples/overlay/weather-widget.js",
   "packages": ["overlay", "http"],
   "network": "open-meteo.com"

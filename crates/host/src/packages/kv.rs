@@ -195,7 +195,7 @@ impl wit::Host for State {
 
 /// The members of the file's object, each value as its JSON text. `None` when the text is not
 /// such an object.
-fn parse(text: &str) -> Option<BTreeMap<String, String>> {
+pub(crate) fn parse(text: &str) -> Option<BTreeMap<String, String>> {
     let mut scan = Scan::new(text);
     let mut values = BTreeMap::new();
     scan.space();

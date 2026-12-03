@@ -1,0 +1,129 @@
+package host:db@0.1.0;
+
+/// Local SQLite databases on the camera: create tables, insert, query, update and delete with SQL.
+interface sqlite {
+  /// Why a call failed.
+  record error {
+    /// 1 to 28: the result code of SQLite. The common ones: 1 the SQL is wrong (the message says
+    /// where), 5 the database is busy in another script, 9 the run was stopped, 13 the database is
+    /// full (16 MB) or the flash is, 18 the SQL text or a value is too large, 19 a constraint failed
+    /// (UNIQUE, NOT NULL, ...), 23 the statement is not allowed in a script, 25 the number of
+    /// values does not match the placeholders. 100: the name is not allowed. 101: the database is
+    /// not open in this script. 102: the script has 4 databases open already. 103: the camera
+    /// holds 8 databases already. 104: the result is too large. 105: the database is open in
+    /// another script. 106: there is no such database. 107: the folder of the databases could not
+    /// be read or changed. 0: the package is not available.
+    code: u32,
+    /// Readable message.
+    message: string,
+  }
+
+  /// One value of a row or of a placeholder: text, a number, bytes (a Uint8Array) or null.
+  variant value {
+    /// Text.
+    text(string),
+    /// A number. A whole number is stored as INTEGER, any other as REAL.
+    number(f64),
+    /// Bytes, stored as a BLOB.
+    bytes(list<u8>),
+    /// SQL NULL.
+    nothing,
+  }
+
+  /// One row of a result, written as an object in a script: { id: 1, name: "door" }.
+  ///
+  /// The keys are the column names of the result. Give two columns of the same name different
+  /// names with AS, or the row holds only the last of them.
+  type row = list<tuple<string, value>>;
+
+  /// What a statement changed.
+  record exec-result {
+    /// Number of rows the statement inserted, updated or deleted, with those of its triggers.
+    changes: f64,
+    /// The rowid of the row that was inserted last on this connection, 0 when there is none yet.
+    last-id: f64,
+  }
+
+  /// One database on the camera.
+  record database {
+    /// Name of the database: pass it to the other functions.
+    name: string,
+    /// Size of its file in bytes.
+    size: f64,
+  }
+
+  /// Opens a database for this script, creating it when it does not exist.
+  ///
+  /// A database is one SQLite file in the app's own folder on the camera. It is named, not given
+  /// as a path, and survives restarts and updates of the app. The other functions take the same
+  /// name. Opening a database that is open already does nothing. A script can have 4 databases
+  /// open, the camera holds 8, and a database grows to 16 MB at most. Everything a script has
+  /// open is closed when it ends, and a transaction that was not committed is rolled back.
+  /// Several scripts can open the same database: each waits up to 5 seconds while another one
+  /// writes. The databases live in the camera's flash memory: do not write every second, and
+  /// put many inserts into one transaction (`BEGIN` ... `COMMIT`), which is one write.
+  ///
+  /// @param name  Name of the database: 1 to 64 letters, digits, "_" or "-", for example "visitors".
+  /// @error       The name is not allowed, a limit is reached or the file cannot be opened.
+  /// @example     const err = db.open("visitors");
+  open: func(name: string) -> result<_, error>;
+
+  /// Runs one SQL statement that returns no rows: CREATE TABLE, INSERT, UPDATE, DELETE, BEGIN, COMMIT.
+  ///
+  /// One statement per call. Write a `?` in the SQL for every value and pass the values as a
+  /// list: they are bound, never pasted into the text, so a quote in a value is harmless. A value
+  /// is text, a number, a Uint8Array or null; `true` and `false` are not SQL values, pass 1 and
+  /// 0. A whole number is exact up to 2^53. A transaction is plain SQL: `BEGIN IMMEDIATE`, the
+  /// statements, then `COMMIT` or `ROLLBACK`. ATTACH and the PRAGMAs that change how the file is
+  /// kept are not allowed. A statement that runs long ends when the script is stopped.
+  ///
+  /// @param name    Name of a database this script has opened.
+  /// @param sql     One SQL statement, at most 100,000 bytes.
+  /// @param params  The values of the `?` placeholders, in their order. Leave out when there are none.
+  /// @error         The database is not open, the SQL is wrong, a constraint failed, the database is busy or full.
+  /// @example       const [done, err] = db.exec("visitors", "INSERT INTO visits (plate, seen) VALUES (?, ?)", ["ABC123", Date.now()]);
+  ///                if (done) log.info("row", done.lastId);
+  exec: func(name: string, sql: string, params: option<list<value>>) -> result<exec-result, error>;
+
+  /// Runs one SQL statement and returns its rows as objects: SELECT, or INSERT ... RETURNING.
+  ///
+  /// Every row is an object with the column names as keys. INTEGER and REAL come back as a
+  /// number (a whole number is exact up to 2^53), TEXT as text, a BLOB as a Uint8Array and NULL
+  /// as null. A result is at most 10,000 rows and 4 MB: read more in parts with `LIMIT` and
+  /// `OFFSET`, or let SQL do the counting (`COUNT`, `SUM`). The values of the `?` placeholders
+  /// are passed as for `db.exec`.
+  ///
+  /// @param name    Name of a database this script has opened.
+  /// @param sql     One SQL statement, at most 100,000 bytes.
+  /// @param params  The values of the `?` placeholders, in their order. Leave out when there are none.
+  /// @error         The database is not open, the SQL is wrong, the database is busy or the result is too large.
+  /// @example       const [rows, err] = db.query("visitors", "SELECT plate, seen FROM visits WHERE seen > ? ORDER BY seen", [Date.now() - 3600000]);
+  ///                if (rows) for (const row of rows) log.info(row.plate, new Date(Number(row.seen)));
+  query: func(name: string, sql: string, params: option<list<value>>) -> result<list<row>, error>;
+
+  /// Closes a database of this script.
+  ///
+  /// A transaction that was not committed is rolled back. Closing a database that is not open is
+  /// not an error. Everything is closed anyway when the script ends.
+  ///
+  /// @param name  Name of the database.
+  /// @error       The name is not allowed.
+  /// @example     const err = db.close("visitors");
+  close: func(name: string) -> result<_, error>;
+
+  /// Lists the databases on the camera, sorted by name.
+  ///
+  /// @error    The folder of the databases cannot be read.
+  /// @example  const [databases, err] = db.list();
+  %list: func() -> result<list<database>, error>;
+
+  /// Deletes a database with everything in it.
+  ///
+  /// If this script has the database open, it is closed first. A database that another script
+  /// has open is not deleted.
+  ///
+  /// @param name  Name of the database.
+  /// @error       The name is not allowed, there is no such database or another script has it open.
+  /// @example     const err = db.remove("visitors");
+  remove: func(name: string) -> result<_, error>;
+}

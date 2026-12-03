@@ -1,19 +1,26 @@
-// Four stocks or indices in a corner of the video: price, change of the day and the last month as a line. Runs until you press Stop.
+// Up to six stocks or indices in a corner of the video: price, change of the day and the last month as a line. Runs until you press Stop.
 // The prices come from an unofficial address of Yahoo Finance, which can change or stop: the request leaves the camera and carries the symbols.
 // Prices are delayed and only for looking at.
 import { format } from "std/time";
+import { inputs } from "std/inputs";
 
-// ---- Settings ----
-const SYMBOLS = [
-  { symbol: "NVDA", name: "NVIDIA" },
-  { symbol: "^GSPC", name: "S&P 500" },
-  { symbol: "AAPL", name: "Apple" },
-  { symbol: "MSFT", name: "Microsoft" },
-]; // one to six entries, with the symbols of finance.yahoo.com
-const REFRESH_MINUTES = 5; // how often the prices are asked for
-const POSITION = "bottom right"; // "top left", "top right", "bottom left" or "bottom right"
-const STREAM = { width: 1920, height: 1080 }; // the stream you watch: the widget is drawn in its pixels
-// ---- End of settings ----
+// The inputs: change them in the Inputs panel of the editor, not here.
+const settings = inputs({
+  symbols: { type: "text", label: "Symbols", default: "NVDA=NVIDIA, ^GSPC=S&P 500, AAPL=Apple, MSFT=Microsoft", required: true, maxLength: 200, help: "One to six symbols of finance.yahoo.com, with commas between them. A name after = is shown beside the symbol." },
+  refreshMinutes: { type: "int", label: "Refresh", default: 5, min: 1, max: 720, unit: "min", help: "How often the prices are asked for." },
+  position: { type: "corner", label: "Position", default: "bottom right", group: "Widget" },
+  streamWidth: { type: "int", label: "Stream width", default: 1920, min: 320, max: 7680, unit: "px", group: "Widget", help: "The stream you watch: the widget is drawn in its pixels." },
+  streamHeight: { type: "int", label: "Stream height", default: 1080, min: 240, max: 4320, unit: "px", group: "Widget" },
+});
+
+// "NVDA=NVIDIA, AAPL" gives { symbol: "NVDA", name: "NVIDIA" } and { symbol: "AAPL", name: "AAPL" }.
+const SYMBOLS = settings.symbols
+  .split(",")
+  .map((part) => part.split("="))
+  .map(([symbol, name]) => ({ symbol: symbol.trim(), name: (name ?? symbol).trim() }))
+  .filter((entry) => entry.symbol)
+  .slice(0, 6);
+if (SYMBOLS.length === 0) throw new Error("The input Symbols has no symbol in it");
 
 const ROW = 62;
 const W = 460;
@@ -25,11 +32,14 @@ const ACCENT = "#ffcc33";
 const UP = "#30d158";
 const DOWN = "#ff6961";
 
-// Where the widget goes: the corner named in POSITION, 40 pixels from the edges.
+/**
+ * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
+ * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
+ */
 function corner(width, height) {
-  const x = POSITION.includes("right") ? STREAM.width - width - 40 : 40;
-  const y = POSITION.includes("bottom") ? STREAM.height - height - 40 : 40;
-  return [x / STREAM.width, y / STREAM.height];
+  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
+  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
+  return [x / settings.streamWidth, y / settings.streamHeight];
 }
 
 const [added, addErr] = overlay.add(...corner(W, H), W, H);
@@ -74,6 +84,7 @@ function draw() {
     const low = Math.min(...q.closes);
     const high = Math.max(...q.closes);
     for (let n = 1; n < q.closes.length; n++) {
+      /** @returns {[number, number]} */
       const at = (k) => [180 + (k / (q.closes.length - 1)) * 110, y + 48 - ((q.closes[k] - low) / (high - low || 1)) * 34];
       overlay.line(panel, ...at(n - 1), ...at(n), color, 2);
     }
@@ -95,5 +106,5 @@ while (true) {
   }
   draw();
   if (!failed) log.info(SYMBOLS.map((entry) => entry.name + " " + quotes.get(entry.symbol).price.toFixed(2)).join(", "));
-  sleep((failed === SYMBOLS.length ? 1 : REFRESH_MINUTES) * 60000);
+  sleep((failed === SYMBOLS.length ? 1 : settings.refreshMinutes) * 60000);
 }

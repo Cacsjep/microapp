@@ -31,6 +31,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: './',
     build: { target: 'es2022', chunkSizeWarningLimit: 8000 },
-    server: { port: 5174, proxy: { '/api': proxy, ...(video ? { '/rtsp-over-websocket': video } : {}) } },
+    // The Inputs panel checks values with the rules of ../stdlib/inputs.js, the file the scripts use.
+    server: { port: 5174, fs: { allow: ['..'] }, proxy: { '/api': proxy, ...(video ? { '/rtsp-over-websocket': video } : {}) } },
   }
 })

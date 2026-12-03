@@ -14,6 +14,7 @@ world script-engine {
   import host:kv/store@0.1.0;
   import host:files/user-files@0.1.0;
   import host:http/client@0.1.0;
+  import host:db/sqlite@0.1.0;
   // One import line per binding package.
 
   /// Blocks for up to `ms` milliseconds and returns early when the run is being stopped. Behind

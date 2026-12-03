@@ -8,6 +8,7 @@ mod engine_config;
 mod files;
 mod glib;
 mod http;
+mod inputs;
 mod packages;
 mod run;
 
@@ -28,6 +29,7 @@ struct App {
     runner: Arc<run::Runner>,
     packages: Vec<packages::Info>,
     files: Arc<files::Files>,
+    inputs: Arc<inputs::Inputs>,
     background: Arc<background::Background>,
     dev: bool,
 }
@@ -52,8 +54,11 @@ fn main() {
     // The store of the kv package: one file beside the folder of the files, not inside it.
     let kv_file = value("--kv").unwrap_or_else(|| if dev { "build/dev-kv.json".into() } else { "localdata/kv.json".into() });
 
+    // The databases of the db package: one folder beside the folder of the files, not inside it.
+    let db_folder = value("--db").unwrap_or_else(|| if dev { "build/dev-db".into() } else { "localdata/db".into() });
+
     // Each package opens its native library now. A missing one only switches that package off.
-    let (bound, packages) = packages::load(dev, files.clone(), &kv_file);
+    let (bound, packages) = packages::load(dev, files.clone(), &kv_file, &db_folder);
     let available: Vec<String> = packages.iter().filter(|p| p.missing.is_none()).map(|p| p.name.to_string()).collect();
 
     #[cfg(feature = "embed")]
@@ -63,7 +68,9 @@ fn main() {
     #[cfg(not(feature = "embed"))]
     let source = run::Source::File(&engine_file);
 
-    let runner = match run::Runner::new(source, bound, available.clone()) {
+    // What the users set in the Inputs panel, beside the folder of the files like the kv store.
+    let inputs = Arc::new(inputs::Inputs::open(&value("--inputs").unwrap_or_else(|| if dev { "build/dev-inputs.json".into() } else { "localdata/inputs.json".into() })));
+    let runner = match run::Runner::new(source, bound, inputs.clone(), available.clone()) {
         Ok(r) => Arc::new(r),
         Err(e) => {
             eprintln!("cannot load the script engine: {e}");
@@ -72,7 +79,7 @@ fn main() {
     };
     // The list of background scripts lives beside the folder of the files.
     let background = background::Background::start(format!("{}.background", files_root.trim_end_matches(['/', '\\'])), runner.clone(), files.clone(), sources);
-    let app = App { runner, packages, files, background, dev };
+    let app = App { runner, packages, files, inputs, background, dev };
     eprintln!("Micro Services {VERSION} listening on {addr}, packages: {}", available.join(", "));
     if let Err(e) = http::serve(&addr, move |request| app.handle(request)) {
         eprintln!("cannot listen on {addr}: {e}");
@@ -136,6 +143,7 @@ impl App {
                 let result = self.files.delete(&file.join("/"));
                 if result.is_ok() {
                     self.background.forget(&file.join("/"));
+                    self.inputs.moved(&file.join("/"), None);
                 }
                 done(result)
             }
@@ -145,11 +153,26 @@ impl App {
                     let result = self.files.rename(&file.join("/"), &to);
                     if result.is_ok() {
                         self.background.forget(&file.join("/"));
+                        self.inputs.moved(&file.join("/"), Some(to.trim_matches('/')));
                     }
                     done(result)
                 }
                 None => error(400, "Missing the new name"),
             },
+
+            // The saved inputs of a script (the Inputs panel): GET gives them, PUT replaces them.
+            ("GET", ["api", "inputs", file @ ..]) => Response::json(200, format!("{{\"values\":{}}}", self.inputs.get(&file.join("/")))),
+            ("PUT", ["api", "inputs", file @ ..]) => {
+                let script = file.join("/");
+                match std::str::from_utf8(&request.body) {
+                    _ if !sources(&self.files).iter().any(|(path, _)| *path == script) || script.starts_with("std/") => error(404, "The file does not exist or is not a script (.js)"),
+                    Ok(values) => match self.inputs.set(&script, values) {
+                        Ok(()) => Response::json(200, r#"{"ok":true}"#),
+                        Err(text) => error(400, &text),
+                    },
+                    Err(_) => error(400, "The values must be a JSON object"),
+                }
+            }
 
             // Background scripts: files that run without the editor.
             ("GET", ["api", "background"]) => {

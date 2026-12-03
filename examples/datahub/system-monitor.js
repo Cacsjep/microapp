@@ -1,13 +1,18 @@
 // How busy the camera is: processor and memory in a corner of the video, with the last minutes as a chart. Runs until you press Stop.
 // It also writes a warning to the output when a limit is passed, so it is useful without the widget too.
 // The numbers come from the camera's own Device Data Hub. Nothing leaves the camera.
+import { inputs } from "std/inputs";
 
-// ---- Settings ----
-const WARN_ABOVE = { cpu: 90, memory: 90 }; // percent: a warning is logged when a value goes above its limit
-const WIDGET = true; // false: only the warnings, nothing is drawn into the video
-const POSITION = "bottom left"; // "top left", "top right", "bottom left" or "bottom right"
-const STREAM = { width: 1920, height: 1080 }; // the stream you watch: the widget is drawn in its pixels
-// ---- End of settings ----
+// The inputs: change them in the Inputs panel of the editor, not here.
+const settings = inputs({
+  warnCpu: { type: "int", label: "Warn above, processor", default: 90, min: 1, max: 100, unit: "%", help: "A warning is logged when the value goes above this limit." },
+  warnMemory: { type: "int", label: "Warn above, memory", default: 90, min: 1, max: 100, unit: "%" },
+  widget: { type: "bool", label: "Show the widget", default: true, group: "Widget", help: "Off: only the warnings, nothing is drawn into the video." },
+  position: { type: "corner", label: "Position", default: "bottom left", group: "Widget" },
+  streamWidth: { type: "int", label: "Stream width", default: 1920, min: 320, max: 7680, unit: "px", group: "Widget", help: "The stream you watch: the widget is drawn in its pixels." },
+  streamHeight: { type: "int", label: "Stream height", default: 1080, min: 240, max: 4320, unit: "px", group: "Widget" },
+});
+const WARN_ABOVE = { cpu: settings.warnCpu, memory: settings.warnMemory };
 
 const W = 440;
 const H = 286;
@@ -19,11 +24,14 @@ const ORANGE = "#ff9f0a";
 const RED = "#ff6961";
 const HISTORY = 98; // samples in the chart, one bar each
 
-// Where the widget goes: the corner named in POSITION, 40 pixels from the edges.
+/**
+ * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
+ * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
+ */
 function corner(width, height) {
-  const x = POSITION.includes("right") ? STREAM.width - width - 40 : 40;
-  const y = POSITION.includes("bottom") ? STREAM.height - height - 40 : 40;
-  return [x / STREAM.width, y / STREAM.height];
+  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
+  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
+  return [x / settings.streamWidth, y / settings.streamHeight];
 }
 
 const subscribe = (topic) => {
@@ -36,7 +44,7 @@ const memorySub = subscribe("com.axis.device.memory.utilization.v1");
 const uptimeSub = subscribe("com.axis.device.uptime.v1");
 
 let panel = 0;
-if (WIDGET) {
+if (settings.widget) {
   const [added, addErr] = overlay.add(...corner(W, H), W, H);
   if (addErr) throw new Error(addErr.message);
   panel = added;
@@ -119,5 +127,5 @@ while (true) {
   }
   const nextUptime = latest(uptimeSub, 0);
   if (nextUptime) uptime = nextUptime.uptime;
-  if (WIDGET) draw();
+  if (settings.widget) draw();
 }

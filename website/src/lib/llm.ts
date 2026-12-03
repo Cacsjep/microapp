@@ -55,7 +55,7 @@ service that runs for days, log a failed call and try again later instead of thr
 ## The packages
 
 These are global objects, no import: \`param\`, \`log\`, \`vapix\`, \`storage\`, \`overlay\`, \`datahub\`, \`event\`, \`vdo\`,
-\`kv\`, \`files\`, \`http\`. Their definition follows as WIT. Read it like this:
+\`kv\`, \`files\`, \`http\`, \`db\`. Their definition follows as WIT. Read it like this:
 
 - \`get-bytes\` in WIT is \`getBytes\` in a script; record fields such as \`timeout-ms\` are \`timeoutMs\`.
 - \`result<T, error>\` is the pair \`[value, err]\`; \`result<_, error>\` is only \`err\`.
@@ -65,8 +65,8 @@ These are global objects, no import: \`param\`, \`log\`, \`vapix\`, \`storage\`,
 
 ## The libraries
 
-Libraries are imported: \`import { format } from "std/time"\`. They are \`std/vapix\`, \`std/time\`, \`std/xml\`,
-\`std/csv\`, \`std/encoding\`, \`std/recordings\` and \`std/test\`. Their functions follow with their JSDoc.
+Libraries are imported: \`import { format } from "std/time"\`. They are \`std/inputs\`, \`std/vapix\`, \`std/time\`,
+\`std/xml\`, \`std/csv\`, \`std/encoding\`, \`std/recordings\` and \`std/test\`. Their functions follow with their JSDoc.
 A user's own files import each other with relative paths: \`import { helper } from "./helper.js"\`.
 
 ## How a service looks
@@ -75,27 +75,40 @@ Follow these conventions, so that all services feel the same:
 
 1. The file starts with one to three comment lines: what it does, how it ends ("Runs until you press Stop."), and
    what leaves the camera (which host is called and what is sent), or that nothing does.
-2. Then a settings block, the only part a user has to touch. Plain constants, one per line, each with a comment
-   that names the allowed values:
+2. Then the inputs: everything a user may want to change, declared once with \`inputs\` from \`"std/inputs"\`.
+   The editor shows them as fields in its Inputs panel and saves the values on the camera, so a user never has
+   to touch the code. Give every input a \`label\` and a \`default\` that works, a \`help\` line where the label
+   is not enough, limits (\`min\`, \`max\`, \`required\`) and a \`unit\`. Put the inputs of the widget in the
+   group "Widget". The types are text, int, float, bool, select, corner (the four corners of the picture, for the place of a
+   widget), color, password, url and time.
+   Write the object with plain values only (no variables, no calculations): the editor reads it from the source.
 
 \`\`\`js
-// ---- Settings ----
-const PLACE = { name: "Vienna", latitude: 48.21, longitude: 16.37 };
-const WIDGET = true; // false: nothing is drawn into the video
-const POSITION = "top right"; // "top left", "top right", "bottom left" or "bottom right"
-const STREAM = { width: 1920, height: 1080 }; // the stream you watch: the widget is drawn in its pixels
-// ---- End of settings ----
+import { inputs } from "std/inputs";
+
+// The inputs: change them in the Inputs panel of the editor, not here.
+const settings = inputs({
+  place: { type: "text", label: "Place", default: "Vienna", required: true, help: "The name shown in the widget." },
+  refreshMinutes: { type: "int", label: "Refresh", default: 15, min: 5, max: 720, unit: "min" },
+  widget: { type: "bool", label: "Show the widget", default: true, group: "Widget" },
+  position: { type: "corner", label: "Position", default: "top right", group: "Widget" },
+  streamWidth: { type: "int", label: "Stream width", default: 1920, min: 320, max: 7680, unit: "px", group: "Widget", help: "The stream you watch: the widget is drawn in its pixels." },
+  streamHeight: { type: "int", label: "Stream height", default: 1080, min: 240, max: 4320, unit: "px", group: "Widget" },
+});
 \`\`\`
 
 3. A widget in the video is one overlay, placed with this helper. An overlay is drawn in pixels of the stream and
-   positioned by a fraction of the picture, which is why STREAM is a setting:
+   positioned by a fraction of the picture, which is why the size of the stream is an input:
 
 \`\`\`js
-// Where the widget goes: the corner named in POSITION, 40 pixels from the edges.
+/**
+ * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
+ * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
+ */
 function corner(width, height) {
-  const x = POSITION.includes("right") ? STREAM.width - width - 40 : 40;
-  const y = POSITION.includes("bottom") ? STREAM.height - height - 40 : 40;
-  return [x / STREAM.width, y / STREAM.height];
+  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
+  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
+  return [x / settings.streamWidth, y / settings.streamHeight];
 }
 const [panel, addErr] = overlay.add(...corner(W, H), W, H);
 \`\`\`
@@ -111,7 +124,8 @@ const [panel, addErr] = overlay.add(...corner(W, H), W, H);
 7. A state for the camera's rules (day or night, online or offline) is an event declared with \`stateless\` false:
    topic1 is the name of the service and one boolean \`active\` is the value, for example Daybreak with
    \`active\` true while it is day. Send it only when it changes. The camera's rule editor then offers it as a condition.
-8. No secrets in the file unless the user asks for it; then put them in the settings block.
+8. No secrets in the file: a key or a password is an input of type \`password\`, which is saved on the camera
+   and not in the script.
 
 Two complete services follow at the end as models.
 `;

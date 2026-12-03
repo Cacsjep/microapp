@@ -83,6 +83,11 @@ impl Run {
         self.wake.1.notify_all();
     }
 
+    /// True once the run has been told to stop.
+    pub fn stopping(&self) -> bool {
+        self.stop.load(Ordering::Relaxed)
+    }
+
     pub fn done(&self) -> bool {
         self.events.lock().unwrap().done
     }
@@ -165,6 +170,8 @@ pub struct State {
     pub event: crate::packages::event::Scope,
     /// The video streams this run has open; dropping the state closes them.
     pub vdo: crate::packages::vdo::Session,
+    /// The databases this run has open; dropping the state closes them.
+    pub db: crate::packages::db::Session,
 }
 
 /// One line or message may not take the whole output budget: longer text is cut.
@@ -196,6 +203,12 @@ impl State {
     #[allow(dead_code)]
     pub fn cancelled(&self) -> bool {
         self.run.stop.load(Ordering::Relaxed)
+    }
+
+    /// The run itself, for a package whose native library calls back while it works and must
+    /// then see Stop (`Run::stopping`).
+    pub fn run(&self) -> Arc<Run> {
+        self.run.clone()
     }
 
     /// Time left until a time limit ends the run. Runs have no time limit, so this is "forever";
@@ -278,6 +291,8 @@ pub struct Runner {
     component: Component,
     linker: Linker<State>,
     bound: Arc<Packages>,
+    /// What the users set in the Inputs panel: a run gets the values of its script.
+    inputs: Arc<crate::inputs::Inputs>,
     /// Names of the binding packages this device has.
     packages: Vec<String>,
     /// The runs that are active, and the last finished one of the editor and of each background file,
@@ -307,7 +322,7 @@ pub enum Source<'a> {
 }
 
 impl Runner {
-    pub fn new(source: Source, bound: Arc<Packages>, packages: Vec<String>) -> Result<Runner, String> {
+    pub fn new(source: Source, bound: Arc<Packages>, inputs: Arc<crate::inputs::Inputs>, packages: Vec<String>) -> Result<Runner, String> {
         let text = |e: wasmtime::Error| format!("{e:?}");
         let engine = Engine::new(&crate::engine_config::engine_config()).map_err(text)?;
         let component = match source {
@@ -360,13 +375,14 @@ impl Runner {
             }
         }
         linker.define_unknown_imports_as_traps(&component).map_err(text)?;
-        Ok(Runner { engine, component, linker, bound, packages, runs: Mutex::new(Vec::new()), next_id: AtomicU64::new(1), pool: Arc::new(AtomicUsize::new(0)) })
+        Ok(Runner { engine, component, linker, bound, inputs, packages, runs: Mutex::new(Vec::new()), next_id: AtomicU64::new(1), pool: Arc::new(AtomicUsize::new(0)) })
     }
 
     /// Starts a run of `entry`. `files` are all script files, so the entry can import the others.
     /// The editor has one run at a time; in the background each file runs once, and at most
     /// `background::MAX` files at a time.
-    pub fn start(self: &Arc<Self>, entry: String, files: Vec<(String, String)>, background: bool) -> Started {
+    pub fn start(self: &Arc<Self>, entry: String, mut files: Vec<(String, String)>, background: bool) -> Started {
+        self.inputs.give(&entry, &mut files);
         let mut runs = self.runs.lock().unwrap();
         let busy = if background {
             runs.iter().any(|r| r.background && !r.done() && r.file == entry) || runs.iter().filter(|r| r.background && !r.done()).count() >= crate::background::MAX
@@ -432,7 +448,7 @@ impl Runner {
     fn execute(&self, run: Arc<Run>, files: Vec<(String, String)>) {
         let started = Instant::now();
         eprintln!("run {}: {} started{}", run.id, run.file, if run.background { " in the background" } else { "" });
-        let state = State { run: run.clone(), packages: self.bound.clone(), cut: None, pool: self.pool.clone(), held: 0, overlay: Default::default(), datahub: Default::default(), event: Default::default(), vdo: Default::default() };
+        let state = State { run: run.clone(), packages: self.bound.clone(), cut: None, pool: self.pool.clone(), held: 0, overlay: Default::default(), datahub: Default::default(), event: Default::default(), vdo: Default::default(), db: Default::default() };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s| s);
         // The epoch moves every TICK while a run is active; each move calls back here.

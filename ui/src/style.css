@@ -311,3 +311,46 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
 .cards button.row { min-height: 54px; padding: 8px 12px; border-radius: 12px; align-items: flex-start; }
 .cards .title { font-size: 13px; }
 .cards .sub { font-size: 11.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Inputs panel on the left, beside the files: the inputs of the open script as fields. */
+.pane.inputs { width: min(280px, 32vw); }
+.inputs main { padding-top: 34px; gap: 2px; }
+.inputs .hint { margin: 0 2px; font-size: 11px; line-height: 1.45; color: var(--sec); }
+.inputs .hint.warn { color: var(--orange); }
+.inputs h3.cap { margin: 10px 2px 2px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; font-size: 10.5px; }
+.inp { display: flex; flex-direction: column; gap: 4px; padding: 6px 10px 4px; border-radius: 10px; background: var(--label); }
+.inp-label { font-size: 12px; font-weight: 500; }
+.inp-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
+.inp-help { margin: 0; font-size: 11px; line-height: 1.4; color: var(--sec); }
+.inp-err { margin: 0; font-size: 11px; line-height: 1.4; color: var(--red); }
+.inp input[type=text], .inp input[type=password], .inp .pick {
+  width: 100%; height: 28px; box-sizing: border-box; padding: 0 8px; border: 0; border-radius: 8px; outline: none;
+  background: var(--group); color: var(--text); font-size: 12px; color-scheme: inherit;
+}
+.inp input:focus-visible, .inp .pick:focus-visible, .inp .pick[aria-expanded=true] { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.inp .pick { display: flex; align-items: center; justify-content: space-between; gap: 6px; text-align: left; font-weight: 400; cursor: pointer; }
+.inp .pick span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inp .pick svg { color: var(--sec); transition: transform 0.15s; }
+.inp .pick[aria-expanded=true] svg { transform: rotate(180deg); }
+.inp .pick:hover { background: var(--group-hover); }
+/* The list of a select: the same sheet as the editor's menus. */
+.menu { position: fixed; z-index: 90; box-sizing: border-box; display: flex; flex-direction: column; gap: 1px; padding: 5px; border-radius: 12px; overflow-y: auto; background: var(--surface); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--sep); scrollbar-width: thin; scrollbar-color: var(--sep) transparent; }
+.menu button { flex: none; height: 26px; padding: 0 12px; border-radius: 8px; text-align: left; font-size: 12px; font-weight: 500; white-space: nowrap; outline: none; }
+.menu button:hover, .menu button:focus-visible { background: var(--surface-hover); }
+.menu button[aria-selected=true] { color: var(--accent); }
+.inp.bad input[type=text], .inp.bad input[type=password] { box-shadow: inset 0 0 0 2px var(--red); }
+.inp-num, .inp-color { display: flex; align-items: center; gap: 8px; }
+.inp-num .unit { flex: none; font-size: 11px; color: var(--sec); }
+.inp-color input[type=color] { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.inp-color input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.inp-color input[type=color]::-webkit-color-swatch { border: 1px solid var(--sep); border-radius: 8px; }
+.switch { flex: none; position: relative; width: 22px; height: 13px; border-radius: 7px; background: var(--surface-hover); transition: background 0.15s; }
+.switch i { position: absolute; top: 2px; left: 2px; width: 9px; height: 9px; border-radius: 5px; background: var(--sec); transition: transform 0.15s, background 0.15s; }
+.switch[aria-checked=true] { background: var(--fill); }
+.switch[aria-checked=true] i { transform: translateX(9px); background: var(--on-fill); }
+.inp-foot { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.inp-foot .head { flex-wrap: wrap; }
+.inp-foot .head .pill { margin: 0; }
+@media (max-width: 860px) {
+  .pane.inputs { position: fixed; inset: var(--gap); width: auto; z-index: 20; }
+}

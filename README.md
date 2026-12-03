@@ -17,6 +17,7 @@ talks to the device through binding packages:
 | `kv` | keep small values between runs |
 | `files` | read your own files, write under `data/` |
 | `http` | call other hosts over HTTP and HTTPS |
+| `db` | local SQLite databases: tables, queries, transactions |
 
 A call that can fail returns the value and the error together and never throws:
 
@@ -30,8 +31,8 @@ if (err) {
 ```
 
 Scripts are ES modules, kept as files on the camera, and may import each other and the libraries that
-ship with the app (`import { call } from "std/vapix"`; also `std/test`, `std/xml`, `std/time`,
-`std/recordings`, `std/csv`, `std/encoding`). A script runs until it ends or Stop is pressed; one
+ship with the app (`import { call } from "std/vapix"`; also `std/inputs`, `std/test`, `std/xml`,
+`std/time`, `std/recordings`, `std/csv`, `std/encoding`). A script runs until it ends or Stop is pressed; one
 started from the editor is also stopped about 15 s after the page is closed. Up to ten scripts can
 run in the background instead: they keep running without the editor, are started again after a
 failure, and can start with the camera. The editor ships examples for every package and library. A live view of

@@ -1,11 +1,17 @@
-// A weather widget in the top right corner of the video, in the look of this editor. Runs until you press Stop.
-// The weather comes from open-meteo.com every 15 minutes: the request leaves the camera and carries the coordinates.
-// ---- Settings ----
-const PLACE = { name: "Vienna", latitude: 48.21, longitude: 16.37 };
-const REFRESH_MINUTES = 15; // how often the weather is asked for
-const POSITION = "top right"; // "top left", "top right", "bottom left" or "bottom right"
-const STREAM = { width: 1920, height: 1080 }; // the stream you watch: the widget is drawn in its pixels
-// ---- End of settings ----
+// A weather widget in a corner of the video, in the look of this editor. Runs until you press Stop.
+// The weather comes from open-meteo.com every few minutes: the request leaves the camera and carries the coordinates.
+import { inputs } from "std/inputs";
+
+// The inputs: change them in the Inputs panel of the editor, not here.
+const settings = inputs({
+  place: { type: "text", label: "Place", default: "Vienna", required: true, maxLength: 24, help: "The name shown in the widget." },
+  latitude: { type: "float", label: "Latitude", default: 48.21, min: -90, max: 90 },
+  longitude: { type: "float", label: "Longitude", default: 16.37, min: -180, max: 180 },
+  refreshMinutes: { type: "int", label: "Refresh", default: 15, min: 5, max: 720, unit: "min", help: "How often the weather is asked for." },
+  position: { type: "corner", label: "Position", default: "top right", group: "Widget" },
+  streamWidth: { type: "int", label: "Stream width", default: 1920, min: 320, max: 7680, unit: "px", group: "Widget", help: "The stream you watch: the widget is drawn in its pixels." },
+  streamHeight: { type: "int", label: "Stream height", default: 1080, min: 240, max: 4320, unit: "px", group: "Widget" },
+});
 
 const W = 440;
 const H = 318;
@@ -17,11 +23,14 @@ const BLUE = "#64d2ff";
 const CLOUD = "#d1d1d6";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-// Where the widget goes: the corner named in POSITION, 40 pixels from the edges.
+/**
+ * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
+ * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
+ */
 function corner(width, height) {
-  const x = POSITION.includes("right") ? STREAM.width - width - 40 : 40;
-  const y = POSITION.includes("bottom") ? STREAM.height - height - 40 : 40;
-  return [x / STREAM.width, y / STREAM.height];
+  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
+  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
+  return [x / settings.streamWidth, y / settings.streamHeight];
 }
 
 const [added, addErr] = overlay.add(...corner(W, H), W, H);
@@ -92,7 +101,7 @@ function frame() {
   overlay.rect(panel, 0, 0, W, H, "#0c0c0ce6", 0);
   overlay.rect(panel, 0, 0, W, H, SEP, 2);
   overlay.rect(panel, 0, 0, 4, H, ACCENT, 0);
-  overlay.text(panel, 24, 14, PLACE.name.toUpperCase(), 20, SEC);
+  overlay.text(panel, 24, 14, settings.place.toUpperCase(), 20, SEC);
 }
 
 function draw(data) {
@@ -122,7 +131,7 @@ function draw(data) {
 }
 
 function fetchWeather() {
-  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + PLACE.latitude + "&longitude=" + PLACE.longitude
+  const url = "https://api.open-meteo.com/v1/forecast?latitude=" + settings.latitude + "&longitude=" + settings.longitude
     + "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code"
     + "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum&forecast_days=5&timezone=auto";
   const [res, err] = http.get(url, { Accept: "application/json" });
@@ -138,7 +147,7 @@ while (true) {
   if (data) {
     draw(data);
     shown = true;
-    log.info(PLACE.name + ": " + data.current.temperature_2m + "°, " + condition(data.current.weather_code)[0]);
+    log.info(settings.place + ": " + data.current.temperature_2m + "°, " + condition(data.current.weather_code)[0]);
   } else {
     log.warn("No weather: " + problem);
     if (!shown) {
@@ -147,5 +156,5 @@ while (true) {
       overlay.show(panel);
     }
   }
-  sleep((data ? REFRESH_MINUTES : 1) * 60000);
+  sleep((data ? settings.refreshMinutes : 1) * 60000);
 }

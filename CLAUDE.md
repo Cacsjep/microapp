@@ -161,13 +161,22 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
 - Headless Edge sometimes reports the page as hidden, which stops the live view: a failed live check
   in `uicheck.mjs` is worth one more run. The check starts and stops runs, so do not run it against the
   camera while the owner works there.
-- A service (a script meant to be shared) starts with one to three comment lines, then a settings block
-  between `// ---- Settings ----` and `// ---- End of settings ----` (POSITION, STREAM and what else a user
-  may change), and places its widget with the `corner` helper. Models: `examples/overlay/weather-widget.js`,
+- A service (a script meant to be shared) starts with one to three comment lines, then declares what a user
+  may change with `inputs({ ... })` from `std/inputs` (position, stream size and so on, with labels, defaults
+  and limits), and places its widget with the `corner` helper. Models: `examples/overlay/weather-widget.js`,
   `examples/event/daybreak.js`. The same rules are in `website/src/lib/llm.ts`, which builds `llms.txt` and
   the Claude skill of the website from the WIT files, the `std/` libraries and those two scripts.
 - A script that is killed from outside (a `timeout` around `camrun.mjs`, a background `&`) leaves its file and
   sometimes its run on the camera. Stop the run through `api/runs/<id>/stop` and delete the file.
+- Inputs (`stdlib/inputs.js`, `ui/src/inputs.js`): the editor reads the fields from the text of the script
+  (a small reader of plain values, no eval because of the CSP), so the object inside `inputs( ... )` must be
+  literal. The same `check` of the library runs in the panel and in the script. The values are saved by the host
+  per file (`localdata/inputs.json`, `api/inputs/<file>`), only those that differ from the default, and the host
+  puts them into the copy of `std/inputs.js` it hands to a run (the marker `/*@saved*/ null`).
+- The `db` package (SQLite, opened with dlopen: the camera has libsqlite3.so.0, the SDK only the header): databases
+  are `localdata/db/<name>.db` (`--db <folder>`, `build/dev-db` on a PC), addressed by name, one statement per call.
+  The limits are constants at the top of `crates/host/src/packages/db.rs`. An authorizer refuses ATTACH and most
+  PRAGMAs; a progress handler ends a statement on Stop.
 - Scripts are ES modules: top-level `return` is a syntax error. Tests and examples use if/else or a function.
 - `npm run dev:camera`: the Vite proxy keeps a run's stream open after the browser is gone, so a script
   left running there is not stopped by the host. Press Stop. On the camera itself it is stopped.

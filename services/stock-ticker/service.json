@@ -1,6 +1,6 @@
 {
   "name": "Stock ticker",
-  "description": "Up to six stocks or indices in a corner of the video: price, change of the day and the last month as a line. Set the symbols at the top of the script. Prices are delayed and come from an unofficial address of Yahoo Finance, which can change or stop.",
+  "description": "Up to six stocks or indices in a corner of the video: price, change of the day and the last month as a line. Set the symbols in the Inputs panel. Prices are delayed and come from an unofficial address of Yahoo Finance, which can change or stop.",
   "script": "examples/http/stock-ticker.js",
   "packages": ["overlay", "http", "std/time"],
   "network": "query1.finance.yahoo.com"

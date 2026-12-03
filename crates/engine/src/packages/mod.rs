@@ -12,6 +12,7 @@ mod vdo;
 mod kv;
 mod files;
 mod http;
+mod db;
 // One `mod` line per package.
 
 use rquickjs::{Array, Ctx, IntoJs, Object};
@@ -27,7 +28,7 @@ pub struct Package {
 }
 
 /// Every package the engine knows. One entry per package.
-pub const ALL: &[Package] = &[param::PACKAGE, vapix::PACKAGE, storage::PACKAGE, overlay::PACKAGE, datahub::PACKAGE, event::PACKAGE, vdo::PACKAGE, kv::PACKAGE, files::PACKAGE, http::PACKAGE];
+pub const ALL: &[Package] = &[param::PACKAGE, vapix::PACKAGE, storage::PACKAGE, overlay::PACKAGE, datahub::PACKAGE, event::PACKAGE, vdo::PACKAGE, kv::PACKAGE, files::PACKAGE, http::PACKAGE, db::PACKAGE];
 
 /// Bytes from the host as a Uint8Array for the script.
 pub fn bytes<'js>(ctx: Ctx<'js>, data: Vec<u8>) -> rquickjs::Result<rquickjs::TypedArray<'js, u8>> {

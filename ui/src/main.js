@@ -3,6 +3,7 @@
 // the WIT files: ../api/docs.json (docs panel) and ../api/bindings.d.ts (completion, hover, checks).
 import './style.css'
 import { libraryDocs } from './libdocs.js'
+import { createInputs } from './inputs.js'
 
 // The page lives at <app>/ui/, the API beside it at <app>/api/.
 const api = (path) => '../api/' + path
@@ -121,6 +122,7 @@ function touched(path, text) {
   if (isStd(path)) return
   texts.set(path, text)
   if (!dirty.has(path)) { dirty.add(path); renderFiles() }
+  if (path === current) { clearTimeout(inputsTimer); inputsTimer = setTimeout(syncInputs, 400) }
   clearTimeout(saveTimer)
   saveTimer = setTimeout(saveAll, 1500)
 }
@@ -205,6 +207,7 @@ async function openFile(path) {
   $('fileName').textContent = path || ''
   renderFiles()
   showRunBtn()
+  syncInputs()
   if (editor && shown) editor.focus()
 }
 // A name as typed: folders with "/", ".js" when no ending was given.
@@ -322,6 +325,7 @@ async function loadBackground() {
     const w = watching && BG.scripts.find((x) => x.file === watching.file)
     if (w && w.run && w.run !== watching.id) watch(w.file, true)
     if (!naming) renderFiles()
+    syncInputs()
   } catch (e) { /* the next round tries again */ }
 }
 setInterval(() => { if (!document.hidden) loadBackground() }, 4000)
@@ -489,6 +493,39 @@ function showFiles(on, keep) {
 $('filesBtn').onclick = () => showFiles($('files').hidden)
 $('filesClose').onclick = () => showFiles(false)
 showFiles(store.get('microservices.files') !== '0' && window.innerWidth > 860, false)
+
+// ---------- Inputs panel: the inputs of the open script as fields (see inputs.js) ----------
+const inputsUrl = (path) => api('inputs/' + path.split('/').map(encodeURIComponent).join('/')) + '?n=' + Date.now().toString(36)
+const inputsPanel = createInputs({
+  root: $('inputsMain'),
+  esc,
+  load: async (path) => {
+    try {
+      const r = await fetch(inputsUrl(path), { cache: 'no-store' })
+      return r.ok ? (await r.json()).values : {}
+    } catch (e) {
+      return {}
+    }
+  },
+  save: (path, values) => ask(inputsUrl(path), { method: 'PUT', body: JSON.stringify(values) }),
+  restart: async (path) => { await background(path, 'stop'); await background(path, 'start') },
+})
+let inputsTimer = 0
+function syncInputs() {
+  if ($('inputs').hidden) return
+  const script = current && isScript(current) && !isStd(current) && texts.has(current) ? current : null
+  inputsPanel.update(script, script ? texts.get(script) : '')
+  inputsPanel.running(!!script && BG.scripts.some((x) => x.file === script && (x.state === 'running' || x.state === 'starting')))
+}
+function showInputs(on, keep) {
+  $('inputs').hidden = !on
+  $('inputsBtn').classList.toggle('on', on)
+  $('inputsBtn').setAttribute('aria-pressed', String(on))
+  if (keep !== false) store.set('microservices.inputs', on ? '1' : '0')
+  syncInputs()
+}
+$('inputsBtn').onclick = () => showInputs($('inputs').hidden)
+$('inputsClose').onclick = () => showInputs(false)
 plain.addEventListener('input', () => { if (current) touched(current, plain.value) })
 
 function insertAtCursor(text) {
@@ -1085,6 +1122,7 @@ if (linked) openDocs(decodeURIComponent(linked[1]) || null)
 if (store.get('microservices.live') === '1' && window.innerWidth > 860) showLive(true, false)
 if (!hostDown) await loadBackground()
 renderFiles()
+showInputs(store.get('microservices.inputs') === '1' && window.innerWidth > 860, false)
 // A script that was already running when the page opened (a reload): show its output again.
 if (INFO && INFO.run) {
   const mine = (run = { id: 0, source: null, failure: null, stopWanted: false })
