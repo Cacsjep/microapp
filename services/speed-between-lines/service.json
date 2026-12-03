@@ -1,0 +1,7 @@
+{
+  "name": "Speed between two lines",
+  "description": "Times every vehicle from one line to the other and shows its speed in km/h, on a box around the vehicle and in a small widget with the count and the average. You draw the two lines across the road in the live view and enter their distance in metres. Above the speed limit the event \"Speeding\" fires, with the speed as its value, for the camera's rules. The speed is an estimate for statistics, not a legal measurement.",
+  "script": "examples/std-scene/speed-between-lines.js",
+  "packages": ["datahub", "event", "overlay", "std/scene", "std/draw"],
+  "network": ""
+}

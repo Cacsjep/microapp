@@ -354,3 +354,16 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
 @media (max-width: 860px) {
   .pane.inputs { position: fixed; inset: var(--gap); width: auto; z-index: 20; }
 }
+
+/* Lines and areas of the inputs: a row in the panel, and the layer over the live view where they are dragged. */
+.inp-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 4px; }
+.inp .pill.small { height: 24px; min-width: 0; padding: 0 10px; border-radius: 12px; font-size: 11px; }
+.shapes { position: absolute; z-index: 2; overflow: visible; touch-action: none; user-select: none; }
+.shapes .body { fill: none; stroke: var(--c); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); cursor: move; }
+.shapes polygon.body { fill: color-mix(in srgb, var(--c) 16%, transparent); }
+.shapes .grab { fill: none; stroke: transparent; stroke-width: 18; cursor: move; }
+.shapes .dot { fill: #fff; stroke: var(--c); stroke-width: 3; cursor: grab; filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.8)); }
+.shapes .dot:hover { r: 9; }
+.shapes .arrow { stroke: var(--c); stroke-width: 3; pointer-events: none; }
+.shapes .head { fill: var(--c); pointer-events: none; }
+.shapes .name { fill: #fff; font-size: 12px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 4px; pointer-events: none; }

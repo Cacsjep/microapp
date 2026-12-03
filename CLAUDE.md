@@ -163,9 +163,9 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   camera while the owner works there.
 - A service (a script meant to be shared) starts with one to three comment lines, then declares what a user
   may change with `inputs({ ... })` from `std/inputs` (position, stream size and so on, with labels, defaults
-  and limits), and places its widget with the `corner` helper. Models: `examples/overlay/weather-widget.js`,
-  `examples/event/daybreak.js`. The same rules are in `website/src/lib/llm.ts`, which builds `llms.txt` and
-  the Claude skill of the website from the WIT files, the `std/` libraries and those two scripts.
+  and limits), and places its widget with `corner` and `frame` of `std/draw`. Models: `examples/overlay/weather-widget.js`,
+  `examples/event/daybreak.js`, `examples/std-scene/speed-between-lines.js`. The same rules are in `website/src/lib/llm.ts`, which builds `llms.txt` and
+  the Claude skill of the website from the WIT files, the `std/` libraries and those three scripts.
 - A script that is killed from outside (a `timeout` around `camrun.mjs`, a background `&`) leaves its file and
   sometimes its run on the camera. Stop the run through `api/runs/<id>/stop` and delete the file.
 - Inputs (`stdlib/inputs.js`, `ui/src/inputs.js`): the editor reads the fields from the text of the script
@@ -173,6 +173,15 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   literal. The same `check` of the library runs in the panel and in the script. The values are saved by the host
   per file (`localdata/inputs.json`, `api/inputs/<file>`), only those that differ from the default, and the host
   puts them into the copy of `std/inputs.js` it hands to a run (the marker `/*@saved*/ null`).
+- Lines and areas are inputs of type `line` and `area`: lists of [x, y] in fractions of the picture, drawn and
+  dragged on the live view (`ui/src/shapes.js`, an SVG layer fitted to the picture inside the pane) while the
+  Inputs panel is open. `std/geometry` (crossed, inside), `std/scene` (the camera's scene description as tracks, crossing, speed,
+  with a register of 64) and `std/draw` (corner, frame, card, disc, tag, canvas, box, boxes, path) work on the same fractions.
+- Scene metadata: `std/scene` reads `mdb.com.axis.analytics_scene_description.v0.beta` from the data hub (JSON
+  wrapped as base64 in `data`). With nothing in view the camera sends an empty frame about every 2 s. With an object it sends ten frames a second:
+  `observations` with `bounding_box` (left, top, right, bottom as fractions), `track_id` (a UUID), `timestamp`,
+  and `class` only once the object is classified, so `kind` is empty until then (checked on the P3265-V).
+  Tests feed made-up frames with `describe` to `acap.microservices.topic8`.
 - Scripts are ES modules: top-level `return` is a syntax error. Tests and examples use if/else or a function.
 - `npm run dev:camera`: the Vite proxy keeps a run's stream open after the browser is gone, so a script
   left running there is not stopped by the host. Press Stop. On the camera itself it is stopped.

@@ -1,6 +1,7 @@
 // A weather widget in a corner of the video, in the look of this editor. Runs until you press Stop.
 // The weather comes from open-meteo.com every few minutes: the request leaves the camera and carries the coordinates.
 import { inputs } from "std/inputs";
+import { corner, frame, disc } from "std/draw";
 
 // The inputs: change them in the Inputs panel of the editor, not here.
 const settings = inputs({
@@ -23,17 +24,7 @@ const BLUE = "#64d2ff";
 const CLOUD = "#d1d1d6";
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-/**
- * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
- * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
- */
-function corner(width, height) {
-  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
-  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
-  return [x / settings.streamWidth, y / settings.streamHeight];
-}
-
-const [added, addErr] = overlay.add(...corner(W, H), W, H);
+const [added, addErr] = overlay.add(...corner(settings, W, H), W, H);
 if (addErr) throw new Error(addErr.message);
 const panel = added;
 
@@ -51,22 +42,11 @@ function condition(code) {
   return ["Thunderstorm", "storm"];
 }
 
-// A filled circle, made of thin rows.
-function disc(cx, cy, r, color) {
-  cx = Math.round(cx);
-  cy = Math.round(cy);
-  r = Math.round(r);
-  for (let dy = -r; dy < r; dy += 2) {
-    const half = Math.sqrt(Math.max(0, r * r - (dy + 1) * (dy + 1)));
-    overlay.rect(panel, cx - half, cy + dy, 2 * half, 2, color, 0);
-  }
-}
-
 // A picture in a square of `s` pixels at (x, y).
 function icon(kind, x, y, s) {
   const line = (x1, y1, x2, y2, color) => overlay.line(panel, x + x1 * s, y + y1 * s, x + x2 * s, y + y2 * s, color, Math.max(2, s / 16));
   const sun = (cx, cy, r) => {
-    disc(x + cx * s, y + cy * s, r * s, ACCENT);
+    disc(panel, x + cx * s, y + cy * s, r * s, ACCENT);
     for (let i = 0; i < 8; i++) {
       const dx = Math.cos((i * Math.PI) / 4);
       const dy = Math.sin((i * Math.PI) / 4);
@@ -74,9 +54,9 @@ function icon(kind, x, y, s) {
     }
   };
   const cloud = (top) => {
-    disc(x + 0.3 * s, y + (top + 0.3) * s, 0.14 * s, CLOUD);
-    disc(x + 0.52 * s, y + (top + 0.2) * s, 0.2 * s, CLOUD);
-    disc(x + 0.74 * s, y + (top + 0.3) * s, 0.14 * s, CLOUD);
+    disc(panel, x + 0.3 * s, y + (top + 0.3) * s, 0.14 * s, CLOUD);
+    disc(panel, x + 0.52 * s, y + (top + 0.2) * s, 0.2 * s, CLOUD);
+    disc(panel, x + 0.74 * s, y + (top + 0.3) * s, 0.14 * s, CLOUD);
     overlay.rect(panel, x + 0.3 * s, y + (top + 0.3) * s, 0.44 * s, 0.14 * s, CLOUD, 0);
   };
   if (kind === "sun") sun(0.5, 0.5, 0.2);
@@ -88,7 +68,7 @@ function icon(kind, x, y, s) {
   if (kind === "fog") for (const fy of [0.3, 0.5, 0.7]) line(0.12, fy, 0.88, fy, CLOUD);
   if (kind === "rain" || kind === "snow" || kind === "storm") cloud(0.06);
   if (kind === "rain") for (const rx of [0.34, 0.54, 0.74]) line(rx, 0.64, rx - 0.08, 0.88, BLUE);
-  if (kind === "snow") for (const sx of [0.3, 0.52, 0.74]) disc(x + sx * s, y + 0.76 * s, Math.max(2, 0.05 * s), TEXT);
+  if (kind === "snow") for (const sx of [0.3, 0.52, 0.74]) disc(panel, x + sx * s, y + 0.76 * s, Math.max(2, 0.05 * s), TEXT);
   if (kind === "storm") {
     line(0.56, 0.58, 0.44, 0.76, ACCENT);
     line(0.44, 0.76, 0.6, 0.76, ACCENT);
@@ -96,18 +76,16 @@ function icon(kind, x, y, s) {
   }
 }
 
-function frame() {
+function base() {
   overlay.clear(panel);
-  overlay.rect(panel, 0, 0, W, H, "#0c0c0ce6", 0);
-  overlay.rect(panel, 0, 0, W, H, SEP, 2);
-  overlay.rect(panel, 0, 0, 4, H, ACCENT, 0);
+  frame(panel, W, H);
   overlay.text(panel, 24, 14, settings.place.toUpperCase(), 20, SEC);
 }
 
 function draw(data) {
   const now = data.current;
   const [word, kind] = condition(now.weather_code);
-  frame();
+  base();
   overlay.text(panel, W - 84, 14, now.time.slice(11, 16), 20, SEC);
   icon(kind, 24, 50, 96);
   overlay.text(panel, 140, 44, Math.round(now.temperature_2m) + "°", 72, TEXT);
@@ -151,7 +129,7 @@ while (true) {
   } else {
     log.warn("No weather: " + problem);
     if (!shown) {
-      frame();
+      base();
       overlay.text(panel, 24, 60, "No weather data yet", 24, TEXT);
       overlay.show(panel);
     }

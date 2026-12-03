@@ -4,6 +4,7 @@
 import './style.css'
 import { libraryDocs } from './libdocs.js'
 import { createInputs } from './inputs.js'
+import { createShapes } from './shapes.js'
 
 // The page lives at <app>/ui/, the API beside it at <app>/api/.
 const api = (path) => '../api/' + path
@@ -509,7 +510,11 @@ const inputsPanel = createInputs({
   },
   save: (path, values) => ask(inputsUrl(path), { method: 'PUT', body: JSON.stringify(values) }),
   restart: async (path) => { await background(path, 'stop'); await background(path, 'start') },
+  shapes: (list) => shapesLayer.show(list),
+  reveal: () => { if ($('live').hidden) showLive(true) },
 })
+// The lines and areas of the inputs are drawn over the live view and dragged there.
+const shapesLayer = createShapes({ pane: $('live'), video: $('liveVideo'), onChange: (name, points) => inputsPanel.setShape(name, points) })
 let inputsTimer = 0
 function syncInputs() {
   if ($('inputs').hidden) return
@@ -522,6 +527,7 @@ function showInputs(on, keep) {
   $('inputsBtn').classList.toggle('on', on)
   $('inputsBtn').setAttribute('aria-pressed', String(on))
   if (keep !== false) store.set('microservices.inputs', on ? '1' : '0')
+  if (!on) inputsPanel.hide()
   syncInputs()
 }
 $('inputsBtn').onclick = () => showInputs($('inputs').hidden)

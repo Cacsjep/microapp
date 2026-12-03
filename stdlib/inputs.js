@@ -12,7 +12,8 @@
 //   });
 //   log.info(settings.place, settings.refresh);
 //
-// The types: "text", "int", "float", "bool", "select", "corner", "color", "password", "url" and "time".
+// The types: "text", "int", "float", "bool", "select", "corner", "color", "password", "url", "time",
+// "line" and "area".
 // "corner" is a select with the four corners of the picture: "top left", "top right", "bottom left"
 // and "bottom right", for the place of a widget.
 // The rules a type takes, all of them optional except `options`:
@@ -22,7 +23,13 @@
 //   color            alpha: true also allows "#rrggbbaa"
 //   password, url    required
 //   bool, corner, time have no rules; a time is "HH:mm"
+//   line, area       no rules. They are drawn and dragged on the live view of the editor.
 // The script gets a number for "int" and "float", true or false for "bool" and text for the rest.
+//
+// A "line" is two points and an "area" three to sixteen corners, each point as [x, y] in fractions of
+// the picture: [0, 0] is the top left corner, [1, 1] the bottom right. So they fit every stream size.
+// The functions of "std/geometry" take them as they are: crossed(settings.gate, from, to),
+// inside(settings.zone, point).
 //
 // Every input may have a `label`, a `help` line shown under the field, a `group` (inputs with the
 // same group stand under one heading) and a `default`.
@@ -43,19 +50,22 @@
 /** @typedef {Common & { type: "bool", default?: boolean }} BoolInput A switch. */
 /** @typedef {Common & { type: "select", default?: string, options: (string | { value: string, label: string })[] }} SelectInput One of a list. */
 /** @typedef {Common & { type: "corner", default?: "top left" | "top right" | "bottom left" | "bottom right" }} CornerInput One of the four corners of the picture. */
+/** @typedef {Common & { type: "line", default?: number[][] }} LineInput A line in the picture: two points as [x, y] in fractions of the picture. */
+/** @typedef {Common & { type: "area", default?: number[][] }} AreaInput An area in the picture: three to sixteen corners as [x, y] in fractions of the picture. */
 /** @typedef {Common & { type: "color", default?: string, alpha?: boolean }} ColorInput A colour as "#rrggbb"; with `alpha` also "#rrggbbaa". */
 /** @typedef {Common & { type: "password", default?: string, required?: boolean }} PasswordInput A secret, hidden in the panel. */
 /** @typedef {Common & { type: "url", default?: string, required?: boolean }} UrlInput An address that starts with http:// or https://. */
 /** @typedef {Common & { type: "time", default?: string }} TimeInput A time of day as "HH:mm". */
-/** @typedef {TextInput | IntInput | FloatInput | BoolInput | SelectInput | CornerInput | ColorInput | PasswordInput | UrlInput | TimeInput} Input */
+/** @typedef {TextInput | IntInput | FloatInput | BoolInput | SelectInput | CornerInput | ColorInput | PasswordInput | UrlInput | TimeInput | LineInput | AreaInput} Input */
 
 /**
- * The value a script gets for an input: a number for "int" and "float", a boolean for "bool", text for the rest.
+ * The value a script gets for an input: a number for "int" and "float", a boolean for "bool", a list of
+ * points for "line" and "area", text for the rest.
  * @template T
- * @typedef {T extends { type: "int" | "float" } ? number : T extends { type: "bool" } ? boolean : string} ValueOf
+ * @typedef {T extends { type: "int" | "float" } ? number : T extends { type: "bool" } ? boolean : T extends { type: "line" | "area" } ? [number, number][] : string} ValueOf
  */
 
-const TYPES = ["text", "int", "float", "bool", "select", "corner", "color", "password", "url", "time"];
+const TYPES = ["text", "int", "float", "bool", "select", "corner", "color", "password", "url", "time", "line", "area"];
 const MAX_TEXT = 500;
 const CORNERS = ["top left", "top right", "bottom left", "bottom right"];
 
@@ -114,7 +124,8 @@ export function problem(spec) {
  * The value of an input that nobody has set: its `default`, or the empty value of its type
  * ("" for text, the lowest allowed number or 0, false, the first option, "top left", "#ffffff", "00:00").
  * @param {Input} input
- * @returns {string | number | boolean}
+ * A line starts across the middle of the picture, an area as a box around its centre.
+ * @returns {string | number | boolean | number[][]}
  */
 export function initial(input) {
   if (input.default !== undefined) return input.default;
@@ -131,6 +142,10 @@ export function initial(input) {
       return "#ffffff";
     case "time":
       return "00:00";
+    case "line":
+      return [[0.25, 0.5], [0.75, 0.5]];
+    case "area":
+      return [[0.25, 0.25], [0.75, 0.25], [0.75, 0.75], [0.25, 0.75]];
     default:
       return "";
   }
@@ -154,6 +169,16 @@ export function check(input, value) {
       return null;
     case "bool":
       return typeof value === "boolean" ? null : "must be true or false";
+    case "line":
+    case "area": {
+      const what = input.type === "line" ? "must be two points such as [[0.2, 0.5], [0.8, 0.5]]" : "must be 3 to 16 points such as [[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]]";
+      if (!Array.isArray(value) || (input.type === "line" ? value.length !== 2 : value.length < 3 || value.length > 16)) return what;
+      for (const point of value) {
+        if (!Array.isArray(point) || point.length !== 2 || !point.every((n) => typeof n === "number" && n >= 0 && n <= 1)) return what + ", with every number from 0 to 1";
+      }
+      if (input.type === "line" && value[0][0] === value[1][0] && value[0][1] === value[1][1]) return "must have two different points";
+      return null;
+    }
   }
   if (typeof value !== "string") return "must be text";
   switch (input.type) {

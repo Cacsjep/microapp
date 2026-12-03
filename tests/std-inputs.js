@@ -75,6 +75,19 @@ test("check: bool, select, color and time", () => {
   for (const value of ["24:00", "8:30", "08:60", "0830", ""]) assert.equal(typeof check({ type: "time" }, value), "string", value);
 });
 
+test("line and area: points as fractions of the picture", () => {
+  assert.equal(initial({ type: "line" }), [[0.25, 0.5], [0.75, 0.5]]);
+  assert.equal(/** @type {number[][]} */ (initial({ type: "area" })).length, 4);
+  assert.equal(check({ type: "line" }, [[0, 0], [1, 1]]), null);
+  assert.equal(check({ type: "area" }, [[0, 0], [1, 0], [0.5, 1]]), null);
+  for (const value of [null, "line", [], [[0, 0]], [[0, 0], [1, 1], [0, 1]], [[0, 0], [0, 0]], [[0, 0], [1.2, 1]], [[0, 0], [1]], [[0, 0], ["1", 1]]]) assert.equal(typeof check({ type: "line" }, value), "string", JSON.stringify(value));
+  for (const value of [[[0, 0], [1, 1]], [[0, 0], [1, 0], [-0.1, 1]], new Array(17).fill([0.5, 0.5])]) assert.equal(typeof check({ type: "area" }, value), "string", JSON.stringify(value).slice(0, 40));
+  const got = inputs({ gate: { type: "line", default: [[0.1, 0.2], [0.3, 0.4]] }, zone: { type: "area" } });
+  assert.equal(got.gate, [[0.1, 0.2], [0.3, 0.4]]);
+  assert.equal(got.zone.length, 4);
+  assert.equal(typeof problem({ gate: { type: "line", default: [[0, 0]] } }), "string");
+});
+
 test("check: text, password and url", () => {
   assert.equal(check({ type: "text" }, ""), null);
   assert.equal(check({ type: "text", required: true }, ""), "must not be empty");

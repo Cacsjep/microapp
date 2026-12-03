@@ -3,6 +3,7 @@
 // Prices are delayed and only for looking at.
 import { format } from "std/time";
 import { inputs } from "std/inputs";
+import { corner, frame } from "std/draw";
 
 // The inputs: change them in the Inputs panel of the editor, not here.
 const settings = inputs({
@@ -32,17 +33,7 @@ const ACCENT = "#ffcc33";
 const UP = "#30d158";
 const DOWN = "#ff6961";
 
-/**
- * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
- * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
- */
-function corner(width, height) {
-  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
-  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
-  return [x / settings.streamWidth, y / settings.streamHeight];
-}
-
-const [added, addErr] = overlay.add(...corner(W, H), W, H);
+const [added, addErr] = overlay.add(...corner(settings, W, H), W, H);
 if (addErr) throw new Error(addErr.message);
 const panel = added;
 
@@ -64,9 +55,7 @@ const quotes = new Map();
 
 function draw() {
   overlay.clear(panel);
-  overlay.rect(panel, 0, 0, W, H, "#0c0c0ce6", 0);
-  overlay.rect(panel, 0, 0, W, H, SEP, 2);
-  overlay.rect(panel, 0, 0, 4, H, ACCENT, 0);
+  frame(panel, W, H);
   overlay.text(panel, 24, 14, "MARKETS", 20, SEC);
   overlay.text(panel, W - 84, 14, format(new Date(), "HH:mm"), 20, SEC);
   SYMBOLS.forEach((entry, i) => {

@@ -2,6 +2,7 @@
 // It also writes a warning to the output when a limit is passed, so it is useful without the widget too.
 // The numbers come from the camera's own Device Data Hub. Nothing leaves the camera.
 import { inputs } from "std/inputs";
+import { corner, frame } from "std/draw";
 
 // The inputs: change them in the Inputs panel of the editor, not here.
 const settings = inputs({
@@ -24,16 +25,6 @@ const ORANGE = "#ff9f0a";
 const RED = "#ff6961";
 const HISTORY = 98; // samples in the chart, one bar each
 
-/**
- * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
- * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
- */
-function corner(width, height) {
-  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
-  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
-  return [x / settings.streamWidth, y / settings.streamHeight];
-}
-
 const subscribe = (topic) => {
   const [sub, err] = datahub.subscribe(topic);
   if (err) throw new Error(topic + ": " + err.message);
@@ -45,7 +36,7 @@ const uptimeSub = subscribe("com.axis.device.uptime.v1");
 
 let panel = 0;
 if (settings.widget) {
-  const [added, addErr] = overlay.add(...corner(W, H), W, H);
+  const [added, addErr] = overlay.add(...corner(settings, W, H), W, H);
   if (addErr) throw new Error(addErr.message);
   panel = added;
 }
@@ -64,9 +55,7 @@ function draw() {
     box(x, y, Math.max(2, (w * percent) / 100), 8, level(percent));
   };
   overlay.clear(panel);
-  box(0, 0, W, H, "#0c0c0ce6");
-  overlay.rect(panel, 0, 0, W, H, SEP, 2);
-  box(0, 0, 4, H, ACCENT);
+  frame(panel, W, H);
   overlay.text(panel, 24, 14, "SYSTEM" + (model ? " · " + model.toUpperCase() : ""), 20, SEC);
   if (uptime) overlay.text(panel, W - 150, 16, "UP " + Math.floor(uptime / 86400) + " D " + Math.floor((uptime % 86400) / 3600) + " H", 16, SEC);
 

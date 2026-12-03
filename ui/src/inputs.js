@@ -128,9 +128,10 @@ function typed(input, el) {
 /**
  * The panel. `root` is the element it fills; `esc` escapes text for HTML; `load(path)` resolves to the saved
  * values of a file; `save(path, values)` resolves to '' or a sentence that says why it failed;
- * `restart(path)` starts a background script again.
+ * `restart(path)` starts a background script again. `shapes(list)` is told the lines and areas to draw over
+ * the live view ([{ name, label, type, points, color }]), `reveal()` opens the live view.
  */
-export function createInputs({ root, esc, load, save, restart }) {
+export function createInputs({ root, esc, load, save, restart, shapes, reveal }) {
   let path = null // the script whose inputs are shown
   let key = '' // what is rendered, to render again only after a change
   let spec = null
@@ -153,6 +154,10 @@ export function createInputs({ root, esc, load, save, restart }) {
     if (input.type === 'bool') {
       return open + '<div class="inp-line"><span class="inp-label" id="' + esc(id) + '-l">' + label + '</span><button class="switch" role="switch" id="' + esc(id) + '" aria-labelledby="' + esc(id) + '-l" aria-checked="' + value + '"><i></i></button></div>' + help + err + '</div>'
     }
+    if (input.type === 'line' || input.type === 'area') {
+      return open + '<div class="inp-line"><span class="inp-label"><i class="inp-dot" style="background:' + colorOf(name) + '"></i>' + label + '</span><button type="button" class="pill small inp-draw">Show in the live view</button></div>'
+        + '<p class="inp-help">' + (input.type === 'line' ? 'Drag its ends in the live view. The arrow shows the side that counts as direction 1.' : 'Drag its corners in the live view. A double click on the edge adds a corner, on a corner removes it.') + (input.help ? ' ' + esc(input.help) : '') + '</p>' + err + '</div>'
+    }
     let control
     if (input.type === 'select' || input.type === 'corner') {
       // Our own list instead of the browser's, which cannot be styled.
@@ -168,8 +173,16 @@ export function createInputs({ root, esc, load, save, restart }) {
     return open + '<label class="inp-label" for="' + esc(id) + '">' + label + '</label>' + control + help + err + '</div>'
   }
 
+  // The lines and areas of the script, each with its own colour, for the layer over the live view.
+  const SHAPE_COLORS = ['#ffcc33', '#64d2ff', '#30d158', '#ff9f0a', '#bf5af2', '#ff6961']
+  const shapeNames = () => (spec ? Object.keys(spec).filter((name) => spec[name].type === 'line' || spec[name].type === 'area') : [])
+  const colorOf = (name) => SHAPE_COLORS[Math.max(0, shapeNames().indexOf(name)) % SHAPE_COLORS.length]
+  function tell() {
+    if (shapes) shapes(shapeNames().map((name) => ({ name, label: spec[name].label || name, type: spec[name].type, points: values[name], color: colorOf(name) })))
+  }
   function render() {
     closeMenu(false)
+    tell()
     if (!path) { root.innerHTML = note('Open a script to see its inputs.'); return }
     if (!spec) return
     let html = ''
@@ -202,7 +215,7 @@ export function createInputs({ root, esc, load, save, restart }) {
     timer = setTimeout(async () => {
       const file = path
       const next = {}
-      for (const [name, input] of Object.entries(spec)) if (values[name] !== initial(input)) next[name] = values[name]
+      for (const [name, input] of Object.entries(spec)) if (JSON.stringify(values[name]) !== JSON.stringify(initial(input))) next[name] = values[name]
       const failed = await save(file, next)
       if (file !== path) return
       if (!failed) saved = next
@@ -278,6 +291,7 @@ export function createInputs({ root, esc, load, save, restart }) {
   window.addEventListener('resize', () => closeMenu(false))
   root.closest('.scroll')?.addEventListener('scroll', () => closeMenu(false))
   root.addEventListener('click', async (e) => {
+    if (e.target.closest('.inp-draw')) { if (reveal) reveal(); return }
     const pick = e.target.closest('.pick')
     if (pick) { if (menu && menu.button === pick) closeMenu(false); else { closeMenu(false); openMenu(pick) } return }
     const sw = e.target.closest('.switch')
@@ -301,6 +315,7 @@ export function createInputs({ root, esc, load, save, restart }) {
       path = file
       spec = found && found.spec ? found.spec : null
       if (other) { clearTimeout(timer); saved = {} }
+      if (!spec) tell()
       if (!file) { render(); return }
       if (!found) { root.innerHTML = note('This script has no inputs. Declare them with <code>inputs</code> from <code>std/inputs</code> and they appear here as fields:') + model; return }
       if (found.error) { root.innerHTML = note((found.line ? 'Line ' + found.line + ': ' : '') + esc(found.error) + '.'); root.firstChild.classList.add('warn'); return }
@@ -314,6 +329,15 @@ export function createInputs({ root, esc, load, save, restart }) {
       fill()
       render()
     },
+    // A line or an area was dragged in the live view.
+    setShape(name, points) {
+      const input = spec && spec[name]
+      if (!input || check(input, points)) return
+      values[name] = points
+      store()
+    },
+    // The panel was closed: nothing is drawn over the live view.
+    hide() { key = ''; if (shapes) shapes([]) },
     // Whether the shown script runs in the background right now.
     running(on) { if (on !== running) { running = on; foot() } },
   }

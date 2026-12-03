@@ -3,6 +3,7 @@
 // The request leaves the camera and goes to that address. Nothing else is sent.
 import { format } from "std/time";
 import { inputs } from "std/inputs";
+import { corner, frame, disc } from "std/draw";
 
 // The inputs: change them in the Inputs panel of the editor, not here.
 const settings = inputs({
@@ -20,27 +21,8 @@ const W = 340;
 const H = 96;
 const TEXT = "#ffffff";
 const SEC = "#a1a1a8";
-const SEP = "#3a3a3c";
 const ACCENT = "#ffcc33";
 const HOST = settings.url.replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split("/")[0];
-
-/**
- * Where the widget goes: the corner chosen in the inputs, 40 pixels from the edges.
- * @returns {[number, number]} The place as a fraction of the picture, for overlay.add.
- */
-function corner(width, height) {
-  const x = settings.position.includes("right") ? settings.streamWidth - width - 40 : 40;
-  const y = settings.position.includes("bottom") ? settings.streamHeight - height - 40 : 40;
-  return [x / settings.streamWidth, y / settings.streamHeight];
-}
-
-// A filled circle, made of thin rows.
-function disc(cx, cy, r, color) {
-  for (let dy = -r; dy < r; dy += 2) {
-    const half = Math.sqrt(Math.max(0, r * r - (dy + 1) * (dy + 1)));
-    overlay.rect(panel, cx - half, cy + dy, 2 * half, 2, color, 0);
-  }
-}
 
 // A state, not a pulse: it stays as it is until the next change, so a rule can use it as a condition.
 const topic = { "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": settings.eventName };
@@ -49,17 +31,15 @@ if (declareErr) throw new Error(declareErr.message);
 
 let panel = 0;
 if (settings.widget) {
-  const [added, addErr] = overlay.add(...corner(W, H), W, H);
+  const [added, addErr] = overlay.add(...corner(settings, W, H), W, H);
   if (addErr) throw new Error(addErr.message);
   panel = added;
 }
 
 function draw(online, detail) {
   overlay.clear(panel);
-  overlay.rect(panel, 0, 0, W, H, "#0c0c0ce6", 0);
-  overlay.rect(panel, 0, 0, W, H, SEP, 2);
-  overlay.rect(panel, 0, 0, 4, H, ACCENT, 0);
-  disc(44, 48, 14, online ? "#30d158" : "#ff6961");
+  frame(panel, W, H);
+  disc(panel, 44, 48, 14, online ? "#30d158" : "#ff6961");
   overlay.text(panel, 74, 16, online ? "Online" : "Offline", 30, TEXT);
   overlay.text(panel, 74, 58, HOST + " · " + detail, 16, SEC);
   overlay.text(panel, W - 74, 22, format(new Date(), "HH:mm"), 18, SEC);
