@@ -44,6 +44,8 @@ const MAX_ANSWER_HEADERS: usize = 100;
 const MAX_ANSWER_HEAD: usize = 64 * 1024;
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_TIMEOUT_MS: u32 = 300_000;
+/// The longest a streamed answer may take (the agent tunnel): a model can write for many minutes.
+const MAX_STREAM_MS: u32 = 1_800_000;
 const MAX_REDIRECTS: usize = 5;
 /// A wait is cut into steps of this length, so Stop is noticed.
 const STEP: Duration = Duration::from_millis(50);
@@ -89,8 +91,12 @@ pub struct Response {
 }
 
 pub trait Http: Send + Sync {
-    /// Sends one request and follows its redirects. `run` tells when the run is over.
-    fn request(&self, request: &Request, run: &State) -> Result<Response, HttpError>;
+    /// Sends one request and follows its redirects. `stop` tells when to give up (the run is over).
+    fn request(&self, request: &Request, stop: &dyn Fn() -> bool) -> Result<Response, HttpError>;
+    /// Sends one request without following redirects and hands the body to `sink` piece by piece,
+    /// as it arrives, each time with the status of the answer. `sink` returns false to end the
+    /// transfer. Returns the status. For the editor's agent tunnel, not for scripts.
+    fn stream(&self, request: &Request, stop: &dyn Fn() -> bool, sink: &mut dyn FnMut(u32, &[u8]) -> bool) -> Result<u32, HttpError>;
 }
 
 /// What a run holds of this package.
@@ -198,7 +204,7 @@ fn send(state: &State, input: Input) -> Result<Response, wit::Error> {
     let wit_error = |e: HttpError| wit::Error { code: e.code, message: e.message };
     let handle = state.packages.http.as_deref().ok_or_else(|| wit::Error { code: 0, message: "http is not available on this device".into() })?;
     let request = build(input).map_err(wit_error)?;
-    handle.request(&request, state).map_err(wit_error)
+    handle.request(&request, &|| state.cancelled()).map_err(wit_error)
 }
 
 fn text(r: Response) -> wit::Response {
@@ -340,7 +346,7 @@ fn timed_out() -> HttpError {
 
 /// The addresses of a host that may be called. The lookup (getaddrinfo) cannot be interrupted,
 /// so it runs in a thread of its own; on Stop or timeout the thread is left to finish alone.
-fn resolve(target: &Target, own: &[IpAddr], run: &State, deadline: Instant) -> Result<Vec<IpAddr>, HttpError> {
+fn resolve(target: &Target, own: &[IpAddr], stop: &dyn Fn() -> bool, deadline: Instant) -> Result<Vec<IpAddr>, HttpError> {
     if let Ok(ip) = target.host.parse::<IpAddr>() {
         return Ok(vec![ip]);
     }
@@ -366,7 +372,7 @@ fn resolve(target: &Target, own: &[IpAddr], run: &State, deadline: Instant) -> R
         })
         .map_err(|e| error(CONNECTION, format!("Cannot look up {}: {e}", target.host)))?;
     let found = loop {
-        if run.cancelled() {
+        if stop() {
             return Err(stopped());
         }
         if Instant::now() >= deadline {
@@ -805,7 +811,9 @@ impl Native {
 
     /// One transfer without redirects: sends the hop and returns status, headers, body and
     /// the address a redirect points to.
-    fn transfer(&self, hop: &Hop, to: &Target, addresses: &[IpAddr], own: &[IpAddr], insecure: bool, run: &State, deadline: Instant) -> Result<(u32, Vec<(String, String)>, Vec<u8>, Option<String>), HttpError> {
+    /// With a `sink` the body is not collected: every piece goes to the sink as it arrives.
+    #[allow(clippy::too_many_arguments)]
+    fn transfer(&self, hop: &Hop, to: &Target, addresses: &[IpAddr], own: &[IpAddr], insecure: bool, stop: &dyn Fn() -> bool, deadline: Instant, mut sink: Option<&mut dyn FnMut(u32, &[u8]) -> bool>) -> Result<(u32, Vec<(String, String)>, Vec<u8>, Option<String>), HttpError> {
         let internal = |what: &str| error(CONNECTION, format!("libcurl: {what}"));
         let c_string = |text: &str| CString::new(text).map_err(|_| error(BAD_ARGUMENT, "Text with a NUL character cannot be sent"));
         let left = deadline.saturating_duration_since(Instant::now());
@@ -843,7 +851,9 @@ impl Native {
             // which does not happen here (names are resolved before).
             let _ = (self.easy_setopt)(easy, CURLOPT_QUICK_EXIT, 1 as c_long);
             pointer(CURLOPT_USERAGENT, self.user_agent.as_ptr().cast(), "user agent")?;
-            long(CURLOPT_TIMEOUT_MS, left.as_millis().clamp(1, MAX_TIMEOUT_MS as u128) as c_long, "timeout")?;
+            // A streamed answer (the agent tunnel) may take much longer than a script's request.
+            let longest = if sink.is_some() { MAX_STREAM_MS } else { MAX_TIMEOUT_MS };
+            long(CURLOPT_TIMEOUT_MS, left.as_millis().clamp(1, longest as u128) as c_long, "timeout")?;
             offset(CURLOPT_MAXFILESIZE_LARGE, MAX_BODY as i64, "size limit")?;
             long(CURLOPT_SSL_VERIFYPEER, if insecure { 0 } else { 1 }, "certificate check")?;
             long(CURLOPT_SSL_VERIFYHOST, if insecure { 0 } else { 2 }, "certificate check")?;
@@ -909,10 +919,21 @@ impl Native {
                 if (self.multi_perform)(held.multi, &mut running) != 0 {
                     return Err(internal("curl_multi_perform failed"));
                 }
+                // A streamed body is handed on after every step, so nothing piles up here.
+                if let Some(sink) = sink.as_mut() {
+                    if !context.body.is_empty() {
+                        let mut status: c_long = 0;
+                        let _ = (self.easy_getinfo)(easy, CURLINFO_RESPONSE_CODE, &mut status as *mut c_long);
+                        let piece = std::mem::take(&mut context.body);
+                        if !(*sink)(status as u32, &piece) {
+                            return Err(stopped());
+                        }
+                    }
+                }
                 if running == 0 {
                     break;
                 }
-                if run.cancelled() {
+                if stop() {
                     return Err(stopped());
                 }
                 if Instant::now() >= deadline {
@@ -1026,21 +1047,32 @@ impl Drop for Held<'_> {
 }
 
 impl Http for Native {
-    fn request(&self, request: &Request, run: &State) -> Result<Response, HttpError> {
+    fn stream(&self, request: &Request, stop: &dyn Fn() -> bool, sink: &mut dyn FnMut(u32, &[u8]) -> bool) -> Result<u32, HttpError> {
+        let deadline = Instant::now() + request.timeout;
+        let own = self.own_addresses();
+        let to = target(&request.url)?;
+        check_host(&to, &own)?;
+        let addresses = resolve(&to, &own, stop, deadline)?;
+        let hop = Hop { url: &request.url, method: &request.method, headers: &request.headers, body: request.body.as_deref() };
+        let (status, _, _, _) = self.transfer(&hop, &to, &addresses, &own, request.insecure, stop, deadline, Some(sink))?;
+        Ok(status)
+    }
+
+    fn request(&self, request: &Request, stop: &dyn Fn() -> bool) -> Result<Response, HttpError> {
         let deadline = Instant::now() + request.timeout;
         let own = self.own_addresses();
         let (mut url, mut method, mut headers) = (request.url.clone(), request.method.clone(), request.headers.clone());
         let mut has_body = request.body.is_some();
         let mut to = target(&url)?;
         for hop in 0..=MAX_REDIRECTS {
-            if run.cancelled() {
+            if stop() {
                 return Err(stopped());
             }
             // Every hop passes the same checks: the text of its URL, its addresses, its sockets.
             check_host(&to, &own)?;
-            let addresses = resolve(&to, &own, run, deadline)?;
+            let addresses = resolve(&to, &own, stop, deadline)?;
             let body = request.body.as_deref().filter(|_| has_body);
-            let (status, answer, content, location) = self.transfer(&Hop { url: &url, method: &method, headers: &headers, body }, &to, &addresses, &own, request.insecure, run, deadline)?;
+            let (status, answer, content, location) = self.transfer(&Hop { url: &url, method: &method, headers: &headers, body }, &to, &addresses, &own, request.insecure, stop, deadline, None)?;
             match next_hop(status, location, &to, &mut method, &mut headers, &mut has_body)? {
                 None => return Ok(Response { status, url, headers: answer, body: content }),
                 Some(_) if hop == MAX_REDIRECTS => break,
@@ -1059,7 +1091,20 @@ impl Http for Native {
 struct Fake;
 
 impl Http for Fake {
-    fn request(&self, request: &Request, _run: &State) -> Result<Response, HttpError> {
+    /// A short answer in the form of an OpenAI-compatible stream, so the agent panel can be worked on at a PC.
+    fn stream(&self, request: &Request, _stop: &dyn Fn() -> bool, sink: &mut dyn FnMut(u32, &[u8]) -> bool) -> Result<u32, HttpError> {
+        check_host(&target(&request.url)?, &[])?;
+        for word in ["This ", "is ", "the ", "stand-in ", "of ", "the ", "host ", "on ", "a ", "PC: ", "no ", "provider ", "was ", "asked."] {
+            std::thread::sleep(Duration::from_millis(60));
+            if !sink(200, format!("data: {{\"choices\":[{{\"delta\":{{\"content\":{}}}}}]}}\n\n", json(word)).as_bytes()) {
+                return Err(stopped());
+            }
+        }
+        sink(200, b"data: [DONE]\n\n");
+        Ok(200)
+    }
+
+    fn request(&self, request: &Request, _stop: &dyn Fn() -> bool) -> Result<Response, HttpError> {
         check_host(&target(&request.url)?, &[])?;
         let path = request.url.split(['?', '#']).next().unwrap_or("");
         let status = path.rsplit_once("/status/").and_then(|(_, n)| n.parse::<u32>().ok()).filter(|n| (200..600).contains(n)).unwrap_or(200);

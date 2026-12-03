@@ -2,6 +2,7 @@
 //! for them. It listens on localhost only; the camera's reverse proxy stands in front of it and
 //! lets administrators through.
 
+mod agent;
 mod background;
 mod bindings;
 mod engine_config;
@@ -30,6 +31,7 @@ struct App {
     packages: Vec<packages::Info>,
     files: Arc<files::Files>,
     inputs: Arc<inputs::Inputs>,
+    agent: Arc<agent::Agent>,
     background: Arc<background::Background>,
     dev: bool,
 }
@@ -67,6 +69,8 @@ fn main() {
 
     // What the users set in the Inputs panel, beside the folder of the files like the kv store.
     let inputs = Arc::new(inputs::Inputs::open(&value("--inputs").unwrap_or_else(|| if dev { "build/dev-inputs.json".into() } else { "localdata/inputs.json".into() })));
+    // The editor's agent: which provider, model and key, and the tunnel to it through the http package.
+    let agent = Arc::new(agent::Agent::open(&value("--agent").unwrap_or_else(|| if dev { "build/dev-agent.json".into() } else { "localdata/agent.json".into() }), bound.http.clone()));
     let runner = match run::Runner::new(source, bound, inputs.clone(), available.clone()) {
         Ok(r) => Arc::new(r),
         Err(e) => {
@@ -76,7 +80,7 @@ fn main() {
     };
     // The list of background scripts lives beside the folder of the files.
     let background = background::Background::start(format!("{}.background", files_root.trim_end_matches(['/', '\\'])), runner.clone(), files.clone(), sources);
-    let app = App { runner, packages, files, inputs, background, dev };
+    let app = App { runner, packages, files, inputs, agent, background, dev };
     eprintln!("Micro Services {VERSION} listening on {addr}, packages: {}", available.join(", "));
     if let Err(e) = http::serve(&addr, move |request| app.handle(request)) {
         eprintln!("cannot listen on {addr}: {e}");
@@ -172,6 +176,21 @@ impl App {
             }
 
             // Background scripts: files that run without the editor.
+            // The agent of the editor: its settings (the key never leaves the camera again), the
+            // models the provider offers, and the chat, which is passed on to the provider.
+            ("GET", ["api", "agent"]) => Response::json(200, self.agent.get()),
+            ("PUT", ["api", "agent"]) => match self.agent.set(&String::from_utf8_lossy(&request.body)) {
+                Ok(()) => Response::json(200, self.agent.get()),
+                Err(text) => error(400, &text),
+            },
+            ("GET", ["api", "agent", "models"]) => match self.agent.models() {
+                Ok(body) => Response::json(200, body),
+                Err(text) => error(502, &text),
+            },
+            ("POST", ["api", "agent", "chat"]) => match self.agent.chat(request.body.clone()) {
+                Ok(stream) => return Answer::Stream(stream),
+                Err(text) => error(400, &text),
+            },
             ("GET", ["api", "background"]) => {
                 let list: Vec<String> = self
                     .background

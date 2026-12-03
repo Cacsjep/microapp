@@ -182,6 +182,15 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   `observations` with `bounding_box` (left, top, right, bottom as fractions), `track_id` (a UUID), `timestamp`,
   and `class` only once the object is classified, so `kind` is empty until then (checked on the P3265-V).
   Tests feed made-up frames with `describe` to `acap.microservices.topic8`.
+- The agent (`ui/src/agent.js`, `crates/host/src/agent.rs`): a chat panel where an AI model writes the script
+  into the editor. The camera's page policy is `connect-src 'self'`, so every request goes through the host
+  (`POST api/agent/chat`), which adds the provider's address and key and streams the answer back. The key is
+  kept in `localdata/agent.json` and never given out (`GET api/agent` only says `hasKey`). The loop, the tools
+  (list, read, write, edit, run) and the three request formats (Claude, OpenAI and compatible, Gemini) live in
+  the page. A model's turn is kept in the provider's own form too and sent back unchanged (thinking blocks,
+  signatures). Its instructions are `docs/guide.md` (shared with `llm.ts`), the generated `bindings.d.ts`, the
+  libraries and the three model services. A run asked for by the agent needs the user's click.
+  Tested with made-up streams and a mock OpenAI-compatible server, not yet with real keys.
 - Scripts are ES modules: top-level `return` is a syntax error. Tests and examples use if/else or a function.
 - `npm run dev:camera`: the Vite proxy keeps a run's stream open after the browser is gone, so a script
   left running there is not stopped by the host. Press Stop. On the camera itself it is stopped.

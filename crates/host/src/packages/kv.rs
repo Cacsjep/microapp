@@ -225,6 +225,15 @@ pub(crate) fn parse(text: &str) -> Option<BTreeMap<String, String>> {
     (scan.at == text.len()).then_some(values)
 }
 
+/// The text of a JSON string value (`"a\\nb"` with its quotes), escapes resolved. `None` when the
+/// value is not a string.
+pub(crate) fn string(value: &str) -> Option<String> {
+    let value = value.trim();
+    let mut scan = Scan::new(value);
+    let text = scan.string()?;
+    (scan.at == value.len()).then_some(text)
+}
+
 /// Walks over JSON text. It finds where a value ends and refuses text that is not one
 /// self-contained value; it does not check every rule of JSON inside it (the values are made by
 /// JSON.stringify).

@@ -367,3 +367,62 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, 0.55); }
 .shapes .arrow { stroke: var(--c); stroke-width: 3; pointer-events: none; }
 .shapes .head { fill: var(--c); pointer-events: none; }
 .shapes .name { fill: #fff; font-size: 12px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgba(0, 0, 0, 0.75); stroke-width: 4px; pointer-events: none; }
+
+/* Agent panel on the left: a chat with an AI model that writes into the editor. */
+.pane.agent { width: min(360px, 38vw); }
+.agent main { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 0; padding: 0; font-size: 12.5px; }
+.ag-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 46px 6px 12px; min-height: 44px; box-sizing: border-box; }
+.ag-head b { font-size: 13px; }
+.ag-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--sec); font-size: 11px; }
+.ag-head .pill.small { height: 28px; min-width: 28px; width: 28px; border-radius: 14px; }
+.ag-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 10px 10px; scrollbar-width: thin; scrollbar-color: var(--sep) transparent; }
+.ag-hello { margin: auto 6px; color: var(--sec); line-height: 1.5; }
+.ag-hello b { color: var(--text); font-size: 13px; }
+.ag-hello p { margin: 6px 0 0; }
+.ag-hello .ag-ex { padding: 8px 10px; border-radius: 10px; background: var(--label); font-size: 11.5px; }
+.ag-msg { line-height: 1.5; overflow-wrap: anywhere; }
+.ag-msg.user { align-self: flex-end; max-width: 88%; padding: 7px 11px; border-radius: 14px 14px 4px 14px; background: var(--group); white-space: pre-wrap; }
+.ag-msg.bad { padding: 7px 10px; border-radius: 10px; background: color-mix(in srgb, var(--red) 14%, transparent); color: var(--red); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.ag-msg p { margin: 0 0 6px; }
+.ag-msg p:last-child, .ag-msg ul:last-child { margin-bottom: 0; }
+.ag-msg ul { margin: 0 0 6px; padding-left: 18px; }
+.ag-msg code { font-family: var(--mono); font-size: 11.5px; padding: 1px 4px; border-radius: 4px; background: var(--label); }
+.ag-msg pre { margin: 0 0 6px; padding: 8px 10px; border-radius: 8px; background: var(--label); font-family: var(--mono); font-size: 11px; line-height: 1.45; overflow-x: auto; white-space: pre; }
+.ag-tool { display: flex; align-items: center; gap: 6px; color: var(--sec); font-size: 11.5px; }
+.ag-tool span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-tool svg { flex: none; }
+.ag-tool.bad { color: var(--red); }
+.ag-busy { display: flex; align-items: center; gap: 6px; color: var(--sec); font-size: 11.5px; }
+.ag-ask { padding: 9px 11px; border-radius: 12px; background: var(--label); box-shadow: inset 0 0 0 1px var(--accent); line-height: 1.45; }
+.ag-ask p { margin: 4px 0 8px; color: var(--sec); }
+.ag-ask .ag-done { margin: 4px 0 0; }
+.ag-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.agent .pill.small { height: 28px; padding: 0 12px; border-radius: 14px; font-size: 12px; }
+.agent .pill.small.primary { background: var(--fill); color: var(--on-fill); }
+.agent .pill.small.on { background: var(--on-bg); color: var(--on-fg); }
+.agent .pill.small.danger { background: #c4001a; color: #fff; }
+.ag-revert { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--sec); font: inherit; font-size: 11px; cursor: pointer; }
+.ag-revert:hover { color: var(--text); }
+.ag-form { flex: none; display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px 10px; }
+.ag-form textarea { flex: 1; min-height: 44px; max-height: 160px; resize: none; box-sizing: border-box; padding: 8px 10px; border: 0; border-radius: 12px; outline: none; background: var(--group); color: var(--text); font: inherit; line-height: 1.4; field-sizing: content; }
+.ag-form textarea:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.ag-form .pill.small.icon { width: 36px; height: 36px; padding: 0; border-radius: 18px; }
+.ag-set { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 0 10px 12px; scrollbar-width: thin; scrollbar-color: var(--sep) transparent; }
+.ag-set h3.cap { margin: 4px 2px 0; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; font-size: 10.5px; color: var(--sec); }
+.ag-set .hint { margin: 2px; font-size: 11px; line-height: 1.45; color: var(--sec); }
+.ag-set .hint.warn { color: var(--orange); }
+.ag-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.ag-models { display: flex; flex-direction: column; max-height: 190px; overflow-y: auto; border-radius: 8px; background: var(--group); scrollbar-width: thin; scrollbar-color: var(--sep) transparent; }
+.ag-models button { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border: 0; background: none; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.ag-models button span { color: var(--sec); font-family: var(--mono); font-size: 10.5px; }
+.ag-models button:hover { background: var(--group-hover); }
+.ag-models button.on { box-shadow: inset 2px 0 0 var(--accent); }
+@media (max-width: 860px) {
+  .pane.agent { position: fixed; inset: var(--gap); width: auto; z-index: 20; }
+}
+/* What the agent writes in the editor: its cursor with a name, and a tint on its lines. */
+.agent-line { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.agent-caret { position: relative; display: inline-block; width: 0; height: 1em; vertical-align: text-bottom; border-left: 2px solid var(--accent); margin-left: -1px; animation: agent-blink 1s steps(2) infinite; }
+.agent-caret::after { content: 'Agent'; position: absolute; left: -2px; bottom: 100%; padding: 0 5px; border-radius: 4px 4px 4px 0; background: var(--accent); color: #0c0c0c; font: 600 10px/15px var(--sans, system-ui, sans-serif); white-space: nowrap; }
+@keyframes agent-blink { 50% { border-left-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .agent-caret { animation: none; } }

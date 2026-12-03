@@ -5,6 +5,7 @@ import './style.css'
 import { libraryDocs } from './libdocs.js'
 import { createInputs } from './inputs.js'
 import { createShapes } from './shapes.js'
+import { createAgent } from './agent.js'
 
 // The page lives at <app>/ui/, the API beside it at <app>/api/.
 const api = (path) => '../api/' + path
@@ -534,6 +535,148 @@ $('inputsBtn').onclick = () => showInputs($('inputs').hidden)
 $('inputsClose').onclick = () => showInputs(false)
 plain.addEventListener('input', () => { if (current) touched(current, plain.value) })
 
+// ---------- Agent panel: a chat with an AI model that writes into the editor (see agent.js) ----------
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+// Opens a file for the agent, making it first when it is new, and returns what writes into it:
+// `update(text)` shows the text so far (while the model is still sending it), `finish(text)` types
+// what is missing, makes the whole change one step of Undo and saves.
+async function agentWriter(path) {
+  if (!FILES.some((f) => f.path === path)) await createFile(path, '')
+  else if (current !== path) { await saveAll(); await openFile(path) }
+  if (current !== path) throw new Error($('notice').hidden ? 'the file could not be opened (a name needs an ending such as .js)' : $('notice').querySelector('span').textContent)
+  if (!editor) return { update(text) { plain.value = text; touched(path, text) }, async finish(text) { plain.value = text; touched(path, text); await saveAll() } }
+  const monaco = window.monaco, model = modelOf(path)
+  const before = model.getValue()
+  const marks = editor.createDecorationsCollection()
+  let top = 0
+  // Where the text now and the wanted text differ: the same start `p`, the same end `s`.
+  const span = (now, text) => {
+    const max = Math.min(now.length, text.length)
+    let p = 0, s = 0
+    while (p < max && now.charCodeAt(p) === text.charCodeAt(p)) p++
+    while (s < max - p && now.charCodeAt(now.length - 1 - s) === text.charCodeAt(text.length - 1 - s)) s++
+    return [p, s]
+  }
+  const apply = (text) => {
+    const now = model.getValue()
+    if (now === text) return
+    const [p, s] = span(now, text)
+    const from = model.getPositionAt(p)
+    model.applyEdits([{ range: monaco.Range.fromPositions(from, model.getPositionAt(now.length - s)), text: text.slice(p, text.length - s) }])
+    const at = model.getPositionAt(text.length - s)
+    if (!top || from.lineNumber < top) top = from.lineNumber
+    // The agent's cursor, and a tint on the lines it has written.
+    marks.set([
+      { range: new monaco.Range(top, 1, at.lineNumber, 1), options: { isWholeLine: true, className: 'agent-line' } },
+      { range: monaco.Range.fromPositions(at, at), options: { beforeContentClassName: 'agent-caret', showIfCollapsed: true } },
+    ])
+    if (editor.getModel() === model) editor.revealPositionInCenterIfOutsideViewport(at)
+  }
+  return {
+    update: apply,
+    async finish(text) {
+      const now = model.getValue()
+      const [p, s] = span(now, text)
+      const middle = text.slice(p, text.length - s), tail = text.slice(text.length - s)
+      if (now.length - s > p) apply(text.slice(0, p) + tail)
+      const steps = Math.min(45, Math.ceil(middle.length / 6))
+      for (let i = 1; i <= steps; i++) { apply(text.slice(0, p + Math.round((middle.length * i) / steps)) + tail); await pause(16) }
+      apply(text)
+      // One step of Undo for the whole change, however many pieces it was typed in.
+      if (before !== text) {
+        model.applyEdits([{ range: model.getFullModelRange(), text: before }])
+        model.pushStackElement()
+        model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null)
+        model.pushStackElement()
+      }
+      setTimeout(() => marks.clear(), 1800)
+      touched(path, text)
+      await saveAll()
+    },
+  }
+}
+// What the type check of the editor says about a script: errors only, as "line N: message".
+async function agentProblems(path) {
+  const monaco = window.monaco
+  if (!monaco || !isScript(path)) return []
+  const uri = monaco.Uri.file('/' + path), model = monaco.editor.getModel(uri)
+  if (!model) return []
+  await pause(300)
+  try {
+    const worker = await (await monaco.languages.typescript.getJavaScriptWorker())(uri)
+    const found = (await worker.getSyntacticDiagnostics(uri.toString())).concat(await worker.getSemanticDiagnostics(uri.toString()))
+    const flat = (m) => (typeof m === 'string' ? m : m.messageText)
+    return found.filter((d) => d.category === 1).map((d) => 'line ' + model.getPositionAt(d.start || 0).lineNumber + ': ' + flat(d.messageText)).slice(0, 20)
+  } catch (e) {
+    return monaco.editor.getModelMarkers({ resource: uri }).filter((m) => m.severity >= 8).map((m) => 'line ' + m.startLineNumber + ': ' + m.message.split('\n')[0]).slice(0, 20)
+  }
+}
+// Runs a script for the agent, in the same way as the Run button, and collects what it logs.
+async function agentRun(path, seconds) {
+  if (run) throw new Error('another script is running in the editor. The user has to stop it first')
+  if (current !== path) { await saveAll(); await openFile(path) }
+  if (current !== path) throw new Error('the script could not be opened')
+  const lines = []
+  let ended = null
+  const end = new Promise((resolve) => { ended = resolve })
+  runTap = {
+    event(m) {
+      if (m.type === 'log') lines.push(m.level + ' ' + m.text)
+      else if (m.type === 'notice') lines.push(m.text)
+      else if (m.type === 'error') lines.push('error ' + m.message + (m.line ? ' (' + (m.file || path) + ', line ' + m.line + ')' : ''))
+    },
+    end(text) { ended(text || 'finished') },
+  }
+  try {
+    startRun()
+    let note = await Promise.race([end, pause(seconds * 1000).then(() => null)])
+    const stopped = note === null
+    if (stopped) { sendStop(); note = await Promise.race([end, pause(6000).then(() => 'it did not stop in time')]) }
+    return { lines, note, stopped }
+  } finally {
+    runTap = null
+  }
+}
+const agentPanel = createAgent({
+  root: $('agentMain'),
+  esc,
+  icon,
+  env: {
+    fresh,
+    context: () => ({ info: INFO, dts: DTS, std: STD, examples: EXAMPLES }),
+    files: () => FILES,
+    read: async (path) => {
+      if (path.startsWith('examples/')) {
+        const example = EXAMPLES.find((e) => 'examples/' + e.package + '/' + e.name === path)
+        if (!example) throw new Error('there is no such example')
+        return example.text
+      }
+      if (!FILES.concat(STD).some((f) => f.path === path)) throw new Error('the file does not exist')
+      if (!isText(path)) throw new Error('it is not a text file')
+      const model = window.monaco && window.monaco.editor.getModel(window.monaco.Uri.file('/' + path))
+      return model ? model.getValue() : loadText(path)
+    },
+    writer: agentWriter,
+    problems: agentProblems,
+    run: agentRun,
+    restore: async (path, text) => {
+      if (text === null) return deleteFile(path)
+      const writer = await agentWriter(path)
+      writer.update(text)
+      await writer.finish(text)
+    },
+  },
+})
+function showAgent(on, keep) {
+  $('agent').hidden = !on
+  $('agentBtn').classList.toggle('on', on)
+  $('agentBtn').setAttribute('aria-pressed', String(on))
+  if (keep !== false) store.set('microservices.agent', on ? '1' : '0')
+  if (on) agentPanel.show()
+}
+$('agentBtn').onclick = () => showAgent($('agent').hidden)
+$('agentClose').onclick = () => showAgent(false)
+
 function insertAtCursor(text) {
   if (editor) {
     const sel = editor.getSelection()
@@ -682,6 +825,7 @@ $('themeBtn').onclick = () => setTheme(!isLight())
 
 // ---- Run: the script goes to the host on the camera; its output comes back as a live stream ----
 let run = null // { id, source, failure, stopWanted }
+let runTap = null // the agent listens to the run it started: { event(m), end(text) }
 const MAX_SHOWN = 2000 // lines the pane keeps; older ones are removed
 const lines = $('lines')
 const runBtn = $('runBtn')
@@ -717,6 +861,7 @@ function filesAfterRun() {
 }
 function endRun(cls, html) {
   if (!run) return
+  if (runTap) runTap.end(html ? html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '')
   if (run.id) filesAfterRun()
   if (run.source) run.source.close()
   run = null
@@ -731,6 +876,7 @@ function sendStop() {
   fetch(fresh('runs/' + run.id + '/stop'), { method: 'POST' }).catch(() => {})
 }
 function onEvent(m) {
+  if (runTap) runTap.event(m)
   if (m.type === 'log') {
     addLine(m.level, '<span class="t">' + stamp(m.time) + '</span><span class="lv">' + m.level + '</span><span class="tx">' + esc(m.text) + '</span>')
   } else if (m.type === 'notice') {
@@ -1129,6 +1275,7 @@ if (store.get('microservices.live') === '1' && window.innerWidth > 860) showLive
 if (!hostDown) await loadBackground()
 renderFiles()
 showInputs(store.get('microservices.inputs') === '1' && window.innerWidth > 860, false)
+showAgent(store.get('microservices.agent') === '1' && window.innerWidth > 860, false)
 // A script that was already running when the page opened (a reload): show its output again.
 if (INFO && INFO.run) {
   const mine = (run = { id: 0, source: null, failure: null, stopWanted: false })
