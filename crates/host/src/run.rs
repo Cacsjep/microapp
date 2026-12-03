@@ -83,11 +83,6 @@ impl Run {
         self.wake.1.notify_all();
     }
 
-    /// True once the run has been told to stop.
-    pub fn stopping(&self) -> bool {
-        self.stop.load(Ordering::Relaxed)
-    }
-
     pub fn done(&self) -> bool {
         self.events.lock().unwrap().done
     }
@@ -170,8 +165,6 @@ pub struct State {
     pub event: crate::packages::event::Scope,
     /// The video streams this run has open; dropping the state closes them.
     pub vdo: crate::packages::vdo::Session,
-    /// The databases this run has open; dropping the state closes them.
-    pub db: crate::packages::db::Session,
 }
 
 /// One line or message may not take the whole output budget: longer text is cut.
@@ -203,12 +196,6 @@ impl State {
     #[allow(dead_code)]
     pub fn cancelled(&self) -> bool {
         self.run.stop.load(Ordering::Relaxed)
-    }
-
-    /// The run itself, for a package whose native library calls back while it works and must
-    /// then see Stop (`Run::stopping`).
-    pub fn run(&self) -> Arc<Run> {
-        self.run.clone()
     }
 
     /// Time left until a time limit ends the run. Runs have no time limit, so this is "forever";
@@ -448,7 +435,7 @@ impl Runner {
     fn execute(&self, run: Arc<Run>, files: Vec<(String, String)>) {
         let started = Instant::now();
         eprintln!("run {}: {} started{}", run.id, run.file, if run.background { " in the background" } else { "" });
-        let state = State { run: run.clone(), packages: self.bound.clone(), cut: None, pool: self.pool.clone(), held: 0, overlay: Default::default(), datahub: Default::default(), event: Default::default(), vdo: Default::default(), db: Default::default() };
+        let state = State { run: run.clone(), packages: self.bound.clone(), cut: None, pool: self.pool.clone(), held: 0, overlay: Default::default(), datahub: Default::default(), event: Default::default(), vdo: Default::default() };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s| s);
         // The epoch moves every TICK while a run is active; each move calls back here.

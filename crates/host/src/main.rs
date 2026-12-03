@@ -54,11 +54,8 @@ fn main() {
     // The store of the kv package: one file beside the folder of the files, not inside it.
     let kv_file = value("--kv").unwrap_or_else(|| if dev { "build/dev-kv.json".into() } else { "localdata/kv.json".into() });
 
-    // The databases of the db package: one folder beside the folder of the files, not inside it.
-    let db_folder = value("--db").unwrap_or_else(|| if dev { "build/dev-db".into() } else { "localdata/db".into() });
-
     // Each package opens its native library now. A missing one only switches that package off.
-    let (bound, packages) = packages::load(dev, files.clone(), &kv_file, &db_folder);
+    let (bound, packages) = packages::load(dev, files.clone(), &kv_file);
     let available: Vec<String> = packages.iter().filter(|p| p.missing.is_none()).map(|p| p.name.to_string()).collect();
 
     #[cfg(feature = "embed")]

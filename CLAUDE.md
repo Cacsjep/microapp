@@ -173,10 +173,6 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   literal. The same `check` of the library runs in the panel and in the script. The values are saved by the host
   per file (`localdata/inputs.json`, `api/inputs/<file>`), only those that differ from the default, and the host
   puts them into the copy of `std/inputs.js` it hands to a run (the marker `/*@saved*/ null`).
-- The `db` package (SQLite, opened with dlopen: the camera has libsqlite3.so.0, the SDK only the header): databases
-  are `localdata/db/<name>.db` (`--db <folder>`, `build/dev-db` on a PC), addressed by name, one statement per call.
-  The limits are constants at the top of `crates/host/src/packages/db.rs`. An authorizer refuses ATTACH and most
-  PRAGMAs; a progress handler ends a statement on Stop.
 - Scripts are ES modules: top-level `return` is a syntax error. Tests and examples use if/else or a function.
 - `npm run dev:camera`: the Vite proxy keeps a run's stream open after the browser is gone, so a script
   left running there is not stopped by the host. Press Stop. On the camera itself it is stopped.

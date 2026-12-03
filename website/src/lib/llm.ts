@@ -55,7 +55,7 @@ service that runs for days, log a failed call and try again later instead of thr
 ## The packages
 
 These are global objects, no import: \`param\`, \`log\`, \`vapix\`, \`storage\`, \`overlay\`, \`datahub\`, \`event\`, \`vdo\`,
-\`kv\`, \`files\`, \`http\`, \`db\`. Their definition follows as WIT. Read it like this:
+\`kv\`, \`files\`, \`http\`. Their definition follows as WIT. Read it like this:
 
 - \`get-bytes\` in WIT is \`getBytes\` in a script; record fields such as \`timeout-ms\` are \`timeoutMs\`.
 - \`result<T, error>\` is the pair \`[value, err]\`; \`result<_, error>\` is only \`err\`.

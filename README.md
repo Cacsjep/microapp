@@ -17,7 +17,6 @@ talks to the device through binding packages:
 | `kv` | keep small values between runs |
 | `files` | read your own files, write under `data/` |
 | `http` | call other hosts over HTTP and HTTPS |
-| `db` | local SQLite databases: tables, queries, transactions |
 
 A call that can fail returns the value and the error together and never throws:
 

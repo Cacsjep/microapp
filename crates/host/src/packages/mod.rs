@@ -16,7 +16,6 @@ pub mod vdo;
 pub mod kv;
 pub mod files;
 pub mod http;
-pub mod db;
 // One `pub mod` line per package.
 
 use std::sync::Arc;
@@ -34,7 +33,6 @@ pub struct Packages {
     pub kv: Option<kv::Handle>,
     pub files: Option<files::Handle>,
     pub http: Option<http::Handle>,
-    pub db: Option<db::Handle>,
 }
 
 /// A package as the editor sees it. The texts are generated from the WIT files (tools gen).
@@ -78,9 +76,8 @@ fn open<T>(name: &str, result: Result<T, String>) -> (Option<T>, Option<String>)
 
 /// Opens every package. `dev` is work on a PC: packages use stand-ins instead of the camera's libraries.
 /// `files` are the user's files (for the files package and for packages that save into them),
-/// `kv_file` is where the kv package keeps its store, `db_folder` where the db package keeps its
-/// databases.
-pub fn load(dev: bool, files: Arc<crate::files::Files>, kv_file: &str, db_folder: &str) -> (Arc<Packages>, Vec<Info>) {
+/// `kv_file` is where the kv package keeps its store.
+pub fn load(dev: bool, files: Arc<crate::files::Files>, kv_file: &str) -> (Arc<Packages>, Vec<Info>) {
     let mut packages = Packages::default();
     let mut infos = Vec::new();
 
@@ -123,10 +120,6 @@ pub fn load(dev: bool, files: Arc<crate::files::Files>, kv_file: &str, db_folder
     let (handle, missing) = open("http", http::open(dev));
     packages.http = handle;
     infos.push(info!("http", missing));
-
-    let (handle, missing) = open("db", db::open(dev, db_folder));
-    packages.db = handle;
-    infos.push(info!("db", missing));
     // One block like the ones above per package.
 
     // log has no native library; console is the same functions under other names.
