@@ -1,5 +1,5 @@
 // Daybreak: a "day" state for the camera's event system, worked out from the sun at your place. Runs until you press Stop.
-// The event is true from sunrise to sunset: use it in a rule, for example to switch the IR light. A widget in the video shows the state.
+// The state "Daybreak" is active from sunrise to sunset: use it in a rule, for example to switch the IR light. A widget in the video shows the state.
 // After an idea of Fred Juhlin's Daybreak app. Nothing leaves the camera: the sun's position is calculated in the script.
 import { format, local } from "std/time";
 
@@ -7,9 +7,9 @@ import { format, local } from "std/time";
 const PLACE = { name: "Vienna", latitude: 48.21, longitude: 16.37 };
 const DAY_IS = "sunrise to sunset"; // or "dawn to dusk": the day then starts and ends in twilight, sun 6 degrees below the horizon
 const OFFSET_MINUTES = { start: 0, end: 0 }; // moves the start and the end of the day, for example { start: 20, end: -20 } for a shorter day
-const EVENT_NAME = "Daybreak"; // the event is CameraApplicationPlatform / Daybreak, with the value "day"
+const EVENT_NAME = "Daybreak"; // the name of the state in the camera's rules. It is active while it is day
 const WIDGET = true; // false: only the event, nothing is drawn into the video
-const POSITION = "top right"; // "top left", "top right", "bottom left" or "bottom right"
+const POSITION = "top left"; // "top left", "top right", "bottom left" or "bottom right"
 const STREAM = { width: 1920, height: 1080 }; // the stream you watch: the widget is drawn in its pixels
 // ---- End of settings ----
 
@@ -55,8 +55,9 @@ const span = (ms) => {
   return m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min";
 };
 
+// A state, not a pulse: it stays as it is until the next change, so a rule can use it as a condition.
 const topic = { "tnsaxis:topic0": "CameraApplicationPlatform", "tnsaxis:topic1": EVENT_NAME };
-const [declared, declareErr] = event.declare({ ...topic, day: false }, false);
+const [declared, declareErr] = event.declare({ ...topic, active: false }, false);
 if (declareErr) throw new Error(declareErr.message);
 
 let panel = 0;
@@ -127,7 +128,7 @@ while (true) {
   let next = 0;
   if (!sun.always) next = day ? sun.end : now < sun.start ? sun.start : sunTimes(new Date(now + 86400000)).start || 0;
   if (day !== last) {
-    const failed = event.send(declared, { day });
+    const failed = event.send(declared, { active: day });
     if (failed) log.error("The event was not sent: " + failed.message);
     else {
       log.info("It is " + (day ? "day" : "night") + " in " + PLACE.name + (next ? ", until " + format(new Date(next), "HH:mm") : ""));

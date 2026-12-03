@@ -108,7 +108,10 @@ const [panel, addErr] = overlay.add(...corner(W, H), W, H);
    Redraw with \`overlay.clear\`, the shapes, then \`overlay.show\`. At most 500 shapes and 8 overlays per script.
 6. Ask other hosts sparingly (every few minutes, not every second), keep the last good picture when a request
    fails, and try again later.
-7. No secrets in the file unless the user asks for it; then put them in the settings block.
+7. A state for the camera's rules (day or night, online or offline) is an event declared with \`stateless\` false:
+   topic1 is the name of the service and one boolean \`active\` is the value, for example Daybreak with
+   \`active\` true while it is day. Send it only when it changes. The camera's rule editor then offers it as a condition.
+8. No secrets in the file unless the user asks for it; then put them in the settings block.
 
 Two complete services follow at the end as models.
 `;

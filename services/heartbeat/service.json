@@ -1,0 +1,7 @@
+{
+  "name": "Heartbeat",
+  "description": "Calls an address at a steady pace and keeps the state \"Heartbeat\" in the camera's event system: use it in a rule, for example to record to the SD card while the network is away. Point it at a monitoring service and that learns the camera is alive. A small status widget can be switched on.",
+  "script": "examples/http/heartbeat.js",
+  "packages": ["http", "event", "overlay", "std/time"],
+  "network": "the address you set (google.at by default)"
+}

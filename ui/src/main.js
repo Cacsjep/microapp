@@ -904,7 +904,7 @@ function exampleNote(e) {
   return note.join(' ')
 }
 // "basics" first, the showpiece last.
-const exampleGroups = () => [...new Set(EXAMPLES.map((e) => e.package))].sort((a, b) => (a === 'basics' ? -1 : b === 'basics' ? 1 : a === 'aoc' ? 1 : b === 'aoc' ? -1 : 0))
+const exampleGroups = () => [...new Set(EXAMPLES.map((e) => e.package))].sort((a, b) => (a === 'basics' ? -1 : b === 'basics' ? 1 : 0))
 const exampleTitle = (e) => { const label = e.name.replace(/\.js$/, '').replace(/-/g, ' '); return label.charAt(0).toUpperCase() + label.slice(1) }
 function renderExamples() {
   const q = $('examplesSearch').value.trim().toLowerCase()

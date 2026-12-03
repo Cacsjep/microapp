@@ -1,0 +1,7 @@
+{
+  "name": "Info banner",
+  "description": "A banner across the top or bottom of the video with one line of text: a fixed text, or one fetched from an address every few minutes. A web page gives its title, JSON a field you name, plain text its first line.",
+  "script": "examples/overlay/info-banner.js",
+  "packages": ["overlay", "http", "std/time"],
+  "network": "the address you set (google.at by default)"
+}

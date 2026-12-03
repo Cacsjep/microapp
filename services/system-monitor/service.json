@@ -1,0 +1,7 @@
+{
+  "name": "System monitor",
+  "description": "How busy the camera is: processor and memory with the last minutes as a chart, and the uptime. It logs a warning when a limit is passed, and the widget can be switched off. The numbers come from the camera's own Device Data Hub.",
+  "script": "examples/datahub/system-monitor.js",
+  "packages": ["datahub", "overlay", "param"],
+  "network": ""
+}

@@ -9,7 +9,7 @@ import { join } from 'node:path'
 const [url, file, shot] = process.argv.slice(2)
 const port = 9336
 const edge = ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe'].find(existsSync)
-const child = spawn(edge, ['--headless=new', '--ignore-certificate-errors', `--remote-debugging-port=${port}`, '--remote-allow-origins=*', '--window-size=' + (process.env.SIZE || '1400,900'), `--user-data-dir=${mkdtempSync(join(tmpdir(), 'probe-'))}`, 'about:blank'], { stdio: 'ignore' })
+const child = spawn(edge, ['--headless=new', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--no-first-run', '--no-default-browser-check', '--ignore-certificate-errors', `--remote-debugging-port=${port}`, '--remote-allow-origins=*', '--window-size=' + (process.env.SIZE || '1400,900'), `--user-data-dir=${mkdtempSync(join(tmpdir(), 'probe-'))}`, 'about:blank'], { stdio: 'ignore' })
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 try {
   let target
