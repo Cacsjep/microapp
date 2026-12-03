@@ -308,7 +308,7 @@ async function addExample(ex) {
   await createFile(name, ex.text)
 }
 // ---- Background scripts: files that run on the camera without the editor ----
-let BG = { max: 4, scripts: [] } // [{ file, autostart, state: running | waiting | stopped, run, failures, retryIn, note }]
+let BG = { max: 10, scripts: [] } // [{ file, autostart, state: running | waiting | stopped, run, failures, retryIn, note }]
 let watching = null // the background run whose output the pane shows: { file, id, source }
 async function loadBackground() {
   try {
@@ -467,6 +467,18 @@ filesMain.addEventListener('keydown', (e) => {
 })
 filesMain.addEventListener('focusout', (e) => { if (e.target.id === 'fname' && naming) { naming = null; setTimeout(renderFiles, 0) } })
 $('uploadInput').onchange = (e) => { uploadFiles([...e.target.files]); e.target.value = '' }
+// Files dropped onto the file panel are uploaded too, into the root.
+const filesPane = $('files')
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files')
+filesPane.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); filesPane.classList.add('drop') } })
+filesPane.addEventListener('dragleave', (e) => { if (!filesPane.contains(e.relatedTarget)) filesPane.classList.remove('drop') })
+filesPane.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return
+  e.preventDefault()
+  filesPane.classList.remove('drop')
+  uploadFolder = ''
+  uploadFiles([...e.dataTransfer.files])
+})
 // `keep` false leaves the remembered choice alone (a narrow screen closes the panel on its own).
 function showFiles(on, keep) {
   $('files').hidden = !on

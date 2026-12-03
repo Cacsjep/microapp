@@ -1,0 +1,7 @@
+{
+  "name": "Daybreak",
+  "description": "A \"day\" state for the camera's event system, worked out from the sun at your place: true from sunrise to sunset, or from dawn to dusk. Use it in a rule, for example to switch the IR light. A widget in the video shows the state and can be switched off. After an idea of Fred Juhlin's Daybreak app.",
+  "script": "examples/event/daybreak.js",
+  "packages": ["event", "overlay", "std/time"],
+  "network": ""
+}

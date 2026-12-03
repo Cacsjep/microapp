@@ -42,6 +42,8 @@ crates/engine/                   the script engine: QuickJS (rquickjs) as a WASM
   src/packages/<pkg>.rs + .js    script side of a package: native functions on __host, global object
 stdlib/<name>.js                 libraries shipped in the app; scripts import them as "std/<name>"
 examples/<pkg>/<name>.js         example scripts shipped in the app ("basics" needs no package)
+services/<name>/                 the online service library: service.json (name, description, script, packages,
+                                 network) and screenshot.jpg; the website's Services page is built from it
 tests/<pkg>.js                   one test script per package, run with scripts/camrun.mjs
 crates/host/                     the ACAP binary (aarch64), Rust + wasmtime (runtime only, no compiler)
   src/main.rs                    arguments, routes, info
@@ -141,8 +143,11 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   `height: auto`.
 - An interrupted upload removes the app from the camera. Let `deploy.ps1` finish.
 - Memory: 32 MB per run and 64 MB for all runs together (`MEMORY_POOL` in run.rs), so the host stays
-  under the owner's 100 MB. The camera runs JavaScript about 12 times slower than a PC: byte-by-byte
-  work in a script is slow, built-ins (JSON, fill, indexOf) are fast.
+  under the owner's 100 MB. The pool counts real growth: a small script holds 1.6 MB of it and adds
+  0.5 to 2 MB to the host, so ten background scripts (`MAX` in background.rs) and an editor run fit
+  (about 42 MB in all; `scriptMemoryBytes` in api/info is the pool in use). The camera runs
+  JavaScript about 12 times slower than a PC: byte-by-byte work in a script is slow, built-ins
+  (JSON, fill, indexOf) are fast.
 - The editor's files are embedded gzip-compressed by build.rs and served with `Content-Encoding: gzip`;
   `assets/*` (hashed names) are cached by the browser, `index.html` never.
 - The editor page: files on the left (only the user's files), a side column on the right with the live
@@ -156,6 +161,13 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
 - Headless Edge sometimes reports the page as hidden, which stops the live view: a failed live check
   in `uicheck.mjs` is worth one more run. The check starts and stops runs, so do not run it against the
   camera while the owner works there.
+- A service (a script meant to be shared) starts with one to three comment lines, then a settings block
+  between `// ---- Settings ----` and `// ---- End of settings ----` (POSITION, STREAM and what else a user
+  may change), and places its widget with the `corner` helper. Models: `examples/overlay/weather-widget.js`,
+  `examples/event/daybreak.js`. The same rules are in `website/src/lib/llm.ts`, which builds `llms.txt` and
+  the Claude skill of the website from the WIT files, the `std/` libraries and those two scripts.
+- A script that is killed from outside (a `timeout` around `camrun.mjs`, a background `&`) leaves its file and
+  sometimes its run on the camera. Stop the run through `api/runs/<id>/stop` and delete the file.
 - Scripts are ES modules: top-level `return` is a syntax error. Tests and examples use if/else or a function.
 - `npm run dev:camera`: the Vite proxy keeps a run's stream open after the browser is gone, so a script
   left running there is not stopped by the host. Press Stop. On the camera itself it is stopped.

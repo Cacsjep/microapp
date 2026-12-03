@@ -9,3 +9,4 @@ camera.env
 app/microservices
 website/.astro
 .ci
+website/public/services

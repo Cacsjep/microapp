@@ -12,7 +12,7 @@ const features = [
 	{ icon: 'mdiPlay', title: 'Press Run', sub: 'The script runs on the camera at once. Stop ends it.' },
 	{ icon: 'mdiShieldLockOutline', title: 'In a sandbox', sub: 'A script reaches the device only through the packages, with a memory limit.' },
 	{ icon: 'mdiCctv', title: 'Live view beside the code', sub: 'See what a script draws into the video while it runs.' },
-	{ icon: 'mdiRestart', title: 'Background scripts', sub: 'Up to four keep running without the editor and start with the camera.' },
+	{ icon: 'mdiRestart', title: 'Background scripts', sub: 'Up to ten keep running without the editor and start with the camera.' },
 	{ icon: 'mdiFileTreeOutline', title: 'Files and imports', sub: 'Scripts are ES modules kept on the camera. They import each other.' },
 ] as const;
 
@@ -47,6 +47,7 @@ const shots = [
 		</p>
 		<div class="actions">
 			<a class="pill primary" href="#download"><Icon name="mdiDownload" />Download{release.version && ` ${release.version}`}</a>
+			<a class="pill" href={`${base}services/`}><Icon name="mdiPuzzleOutline" />Services</a>
 			<a class="pill" href={repoUrl}><Icon name="mdiGithub" />Source</a>
 		</div>
 	</section>
@@ -102,6 +103,15 @@ const shots = [
 				<figcaption><b>{s.title}</b> {s.sub}</figcaption>
 			</figure>
 		))}
+	</div>
+
+	<h2 class="cap">Ready-made services</h2>
+	<div class="group">
+		<a class="strip link" href={`${base}services/`}>
+			<span class="go"><Icon name="mdiPuzzleOutline" /></span>
+			<span class="grow"><span class="title">Service library</span><span class="sub">Scripts to download and run as they are, such as a weather widget in the video.</span></span>
+			<Icon name="mdiChevronRight" />
+		</a>
 	</div>
 
 	<h2 class="cap" id="download">Download</h2>
@@ -189,6 +199,8 @@ const shots = [
 	.dl .meta { color: var(--sec); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 	.dl .pill { height: 40px; }
 	.badge { margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: var(--surface); color: var(--accent); font-size: 12px; font-weight: 600; vertical-align: 1px; }
+	.strip.link { text-decoration: none; transition: background 0.15s; }
+	.strip.link:hover { background: var(--group-hover); }
 	.note { margin: 12px 4px 0; color: var(--sec); font-size: 14px; }
 	.steps { margin: 0; padding: 0; list-style: none; }
 	.num { color: var(--on-fill) !important; background: var(--accent) !important; font-weight: 700; }

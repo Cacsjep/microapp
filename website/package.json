@@ -3,7 +3,9 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "predev": "node scripts/services.mjs",
     "dev": "astro dev",
+    "prebuild": "node scripts/services.mjs",
     "build": "astro build",
     "preview": "astro preview"
   },

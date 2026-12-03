@@ -12,8 +12,9 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-/// Most background scripts at a time. Each may use 32 MB like any run.
-pub const MAX: usize = 4;
+/// Most background scripts at a time. A small one holds under 2 MB of the memory all runs share
+/// (`run::MEMORY_POOL`); each may grow to 32 MB like any run, as long as the pool has room.
+pub const MAX: usize = 10;
 /// A script that ran this long before failing starts again at once; the pause grows only for
 /// scripts that keep failing quickly.
 const SETTLED: Duration = Duration::from_secs(60);
@@ -138,7 +139,7 @@ impl Background {
                         let pause = Duration::from_secs((5u64 << (entry.failures - 1).min(6)).min(300));
                         entry.retry = Some(Instant::now() + pause);
                         let note = match result {
-                            "memory-limit" => "It reached the memory limit".into(),
+                            "memory-limit" => format!("It reached the memory limit ({} MB for one script, {} MB for all scripts together)", crate::run::MEMORY_LIMIT >> 20, crate::run::MEMORY_POOL >> 20),
                             _ => run.failure().unwrap_or_else(|| "It ended with an error".into()),
                         };
                         entry.say(&note);

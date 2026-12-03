@@ -54,7 +54,7 @@
       "friendlyName": "Micro Services",
       "vendor": "acap@acs-dev.org",
       "vendorId": "7f44c68691",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "runMode": "respawn",
       "compatibleOsVersions": [
         {

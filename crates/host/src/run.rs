@@ -18,8 +18,9 @@ use wasmtime::{Engine, ResourceLimiter, Store, UpdateDeadline};
 use bindings::host::log::log as wit_log;
 
 pub const MEMORY_LIMIT: usize = 32 * 1024 * 1024;
-/// What all runs together may hold. One script may still take its 32 MB; five at once may not,
-/// so the host as a whole stays under 100 MB on a camera.
+/// What all runs together may hold, counted as each run's memory grows (a small script holds
+/// under 2 MB). One script may still take its 32 MB; three at once may not, so the host as a whole
+/// stays under 100 MB on a camera: measured 79 MB with 57 MB held, ten background scripts running.
 pub const MEMORY_POOL: usize = 64 * 1024 * 1024;
 /// The host keeps the newest output of a run: at most this many lines and bytes. Older lines are
 /// dropped, so a script that runs for days cannot fill the memory.
@@ -416,6 +417,11 @@ impl Runner {
     /// How many background runs are active.
     pub fn background_count(&self) -> usize {
         self.runs.lock().unwrap().iter().filter(|r| r.background && !r.done()).count()
+    }
+
+    /// Bytes of script memory all runs hold together right now (of MEMORY_POOL).
+    pub fn pool_used(&self) -> usize {
+        self.pool.load(Ordering::Relaxed)
     }
 
     /// The editor's run, if one is active right now.

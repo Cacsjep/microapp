@@ -6,7 +6,7 @@ name: pages
 on:
   push:
     branches: [master]
-    paths: ['website/**', '.github/workflows/pages.yml']
+    paths: ['website/**', 'services/**', 'examples/**', 'stdlib/**', 'wit/**', '.github/workflows/pages.yml']
   workflow_run:
     workflows: [builder]
     types: [completed]

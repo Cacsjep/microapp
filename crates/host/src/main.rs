@@ -268,9 +268,10 @@ impl App {
             None => "null".into(),
         };
         format!(
-            "{{\"name\":\"Micro Services\",\"version\":{},\"engine\":\"QuickJS\",\"memoryBytes\":{},\"run\":{},\"limits\":{{\"memoryBytes\":{},\"memoryPoolBytes\":{},\"lines\":{},\"outputBytes\":{},\"fileBytes\":{}}},\"packages\":[{}]}}",
+            "{{\"name\":\"Micro Services\",\"version\":{},\"engine\":\"QuickJS\",\"memoryBytes\":{},\"scriptMemoryBytes\":{},\"run\":{},\"limits\":{{\"memoryBytes\":{},\"memoryPoolBytes\":{},\"lines\":{},\"outputBytes\":{},\"fileBytes\":{}}},\"packages\":[{}]}}",
             json(VERSION),
             resident_memory().map(|b| b.to_string()).unwrap_or_else(|| "null".into()),
+            self.runner.pool_used(),
             active,
             run::MEMORY_LIMIT,
             run::MEMORY_POOL,

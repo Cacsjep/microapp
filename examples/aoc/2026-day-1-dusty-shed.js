@@ -1,5 +1,12 @@
-// Advent of Code 2026, day 1 ("Dusty Shed"), part one, solved on the camera and drawn into its video. Needs your puzzle input in data/input.txt.
-const [text, readErr] = files.read("data/input.txt");
+// Advent of Code 2026, day 1 ("Dusty Shed"), part one, solved on the camera and drawn into its video. Needs your puzzle input in the file named in INPUT.
+// ---- Settings ----
+const INPUT = "data/input.txt"; // the file with your puzzle input
+const HOLD_SECONDS = 20; // how long the result stays in the video before the script ends
+const POSITION = "top left"; // "top left", "top right", "bottom left" or "bottom right"
+const STREAM = { width: 1920, height: 1080 }; // the stream you watch: the panel is drawn in its pixels
+// ---- End of settings ----
+
+const [text, readErr] = files.read(INPUT);
 if (readErr) throw new Error(readErr.message);
 const ids = text.split(/\s+/).filter(Boolean);
 
@@ -8,7 +15,14 @@ const H = 600;
 const YELLOW = "#ffcc33";
 const WHITE = "#ffffff";
 const GREY = "#a1a1a8";
-const [added, addErr] = overlay.add(0.04, 0.07, W, H);
+// Where the panel goes: the corner named in POSITION, 40 pixels from the edges.
+function corner(width, height) {
+  const x = POSITION.includes("right") ? STREAM.width - width - 40 : 40;
+  const y = POSITION.includes("bottom") ? STREAM.height - height - 40 : 40;
+  return [x / STREAM.width, y / STREAM.height];
+}
+
+const [added, addErr] = overlay.add(...corner(W, H), W, H);
 if (addErr) throw new Error(addErr.message);
 const panel = added;
 
@@ -51,4 +65,4 @@ for (let done = 0; done < ids.length; ) {
 const answer = ranking().slice(0, 3).reduce((product, [id]) => product * BigInt(id), 1n).toString();
 log.info("Answer for part one: " + answer);
 draw(ids.length, answer);
-sleep(20000);
+sleep(HOLD_SECONDS * 1000);

@@ -1,0 +1,111 @@
+---
+import Base from '../../layouts/Base.astro';
+import Icon from '../../components/Icon.astro';
+import { repoUrl } from '../../lib/release';
+import { services } from '../../lib/services';
+
+const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
+const list = services();
+---
+<Base title="Services - ready-made scripts for Micro Services" description="Ready-made scripts for Micro Services on an Axis camera: download one, upload it in the editor and press Run.">
+	<section class="hero">
+		<p class="kicker"><a href={base}>Micro Services</a> · Service library</p>
+		<h1>Ready-made services.</h1>
+		<p class="lead">
+			Scripts you can put on your camera as they are. Download one, upload it in the editor and press Run.
+			Each one is a single JavaScript file you can read and change.
+		</p>
+	</section>
+
+	<div class="cards">
+		{list.map((s) => (
+			<article class="card">
+				<figure class="shot"><img src={`${base}services/${s.slug}/screenshot.jpg`} alt={`${s.name} in the video of a camera`} width="960" height="540" loading="lazy" /></figure>
+				<div class="body">
+					<h2>{s.name}</h2>
+					<p>{s.description}</p>
+					<p class="tags">
+						{s.packages.map((p) => <code>{p}</code>)}
+						{s.network && <span class="net"><Icon name="mdiWeb" size={15} />calls {s.network}</span>}
+					</p>
+					<a class="pill primary" href={`${base}services/${s.slug}/${s.file}`} download={s.file}><Icon name="mdiDownload" />Download</a>
+				</div>
+			</article>
+		))}
+	</div>
+
+	<h2 class="cap">Put it on the camera</h2>
+	<ol class="group steps">
+		<li class="strip"><span class="go num">1</span><span class="grow"><span class="title">Download the script</span><span class="sub">One <code>.js</code> file per service.</span></span></li>
+		<li class="strip"><span class="go num">2</span><span class="grow"><span class="title">Upload it in the editor</span><span class="sub">Open the file panel and press the upload button beside New file, or drop the file onto the panel.</span></span></li>
+		<li class="strip"><span class="go num">3</span><span class="grow"><span class="title">Run it</span><span class="sub">Press Run, or start it as a background script so it keeps running without the editor and starts with the camera.</span></span></li>
+	</ol>
+	<h2 class="cap" id="ai">Write one with an AI assistant</h2>
+	<div class="group">
+		<div class="strip">
+			<span class="go"><Icon name="mdiRobotOutline" /></span>
+			<span class="grow"><span class="title">Instructions for any assistant</span><span class="sub">One text with the rules, every package and library, and two services as models. Give it to ChatGPT, Claude or another assistant, then ask for the service you want.</span></span>
+			<button class="pill" type="button" data-copy={`${base}llms.txt`}><Icon name="mdiContentCopy" /><span>Copy</span></button>
+			<a class="pill" href={`${base}llms.txt`}>Open</a>
+		</div>
+		<div class="strip">
+			<span class="go"><Icon name="mdiPuzzleOutline" /></span>
+			<span class="grow"><span class="title">Skill for Claude</span><span class="sub">The same as a skill. Put the file into a folder <code>micro-services</code> in your skills folder, for Claude Code that is <code>.claude/skills/micro-services/SKILL.md</code>.</span></span>
+			<a class="pill" href={`${base}skill/SKILL.md`} download="SKILL.md"><Icon name="mdiDownload" />SKILL.md</a>
+		</div>
+	</div>
+	<p class="note">Then ask in plain words, for example: "Write a service that counts the object analytics events of the camera and shows today's count in the top left corner of the video." Read what you get before you run it.</p>
+
+	<p class="note">
+		Have one to share? A service is a folder in <a href={`${repoUrl}/tree/master/services`}>services/</a> of the repository: a short description and a screenshot. Open a pull request.
+	</p>
+
+	<footer class="foot">
+		<span>Scripts run with the rights of the app. Read a script before you run it, and check which hosts it calls.</span>
+		<span>Axis, AXIS OS and ACAP are trademarks of Axis AB. Micro Services is not made by Axis.</span>
+	</footer>
+</Base>
+
+<script>
+	// Copy puts the text of the instructions on the clipboard.
+	document.addEventListener('click', async (e) => {
+		const button = (e.target as Element).closest<HTMLElement>('[data-copy]');
+		if (!button) return;
+		const label = button.querySelector('span')!;
+		try {
+			await navigator.clipboard.writeText(await (await fetch(button.dataset.copy!)).text());
+			label.textContent = 'Copied';
+		} catch {
+			label.textContent = 'Could not copy';
+		}
+		setTimeout(() => (label.textContent = 'Copy'), 2000);
+	});
+</script>
+
+<style>
+	.hero { padding: 40px 4px 8px; }
+	.kicker { margin: 0 0 14px; color: var(--accent); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; }
+	.kicker a { text-decoration: none; }
+	.kicker a:hover { text-decoration: underline; }
+	h1 { font-size: clamp(32px, 5.2vw, 56px); line-height: 1.05; font-weight: 700; }
+	.lead { max-width: 660px; margin: 18px 0 0; color: var(--sec); font-size: 18px; line-height: 1.5; }
+	.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; margin-top: 40px; }
+	.card { display: flex; flex-direction: column; border-radius: var(--r); background: var(--strip); overflow: hidden; }
+	.shot { margin: 0; }
+	.shot img { display: block; width: 100%; height: auto; background: #000; }
+	.body { display: flex; flex-direction: column; flex: 1; gap: 10px; padding: 16px 18px 18px; }
+	.body h2 { font-size: 18px; font-weight: 600; }
+	.body p { margin: 0; color: var(--sec); font-size: 14px; line-height: 1.5; }
+	.tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+	.net { display: inline-flex; align-items: center; gap: 4px; color: var(--orange); font-size: 13px; }
+	.body .pill { align-self: flex-start; height: 40px; margin-top: auto; }
+	.body .tags { margin-bottom: 8px; }
+	button.pill { border: 0; font: inherit; font-weight: 600; cursor: pointer; }
+	.strip .pill { height: 40px; flex: none; }
+	.note { margin: 12px 4px 0; color: var(--sec); font-size: 14px; }
+	.steps { margin: 0; padding: 0; list-style: none; }
+	.num { color: var(--on-fill) !important; background: var(--accent) !important; font-weight: 700; }
+	.foot { display: flex; flex-direction: column; gap: 4px; margin-top: 56px; padding: 0 4px; color: var(--sec); font-size: 13px; }
+	@media (max-width: 980px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+	@media (max-width: 640px) { .cards { grid-template-columns: minmax(0, 1fr); } }
+</style>

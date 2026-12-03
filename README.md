@@ -32,7 +32,7 @@ if (err) {
 Scripts are ES modules, kept as files on the camera, and may import each other and the libraries that
 ship with the app (`import { call } from "std/vapix"`; also `std/test`, `std/xml`, `std/time`,
 `std/recordings`, `std/csv`, `std/encoding`). A script runs until it ends or Stop is pressed; one
-started from the editor is also stopped about 15 s after the page is closed. Up to four scripts can
+started from the editor is also stopped about 15 s after the page is closed. Up to ten scripts can
 run in the background instead: they keep running without the editor, are started again after a
 failure, and can start with the camera. The editor ships examples for every package and library. A live view of
 the camera sits beside the code, to see what a script draws or changes.
@@ -60,6 +60,11 @@ must allow unsigned apps (`deploy.ps1` switches that on).
 
 `website/` holds the project page (Astro, published to GitHub Pages by `.github/workflows/pages.yml`):
 `cd website; npm install; npm run dev`. The docs themselves are in the app, beside the code.
+
+Its Services page is the service library: ready-made scripts to download. A service is a folder in
+`services/` with a `service.json` (name, description, the path of the script, the packages it uses, the
+host it calls) and a `screenshot.jpg`. The page also offers `llms.txt` and a Claude skill, built from the
+WIT files and the libraries, for writing a service with an AI assistant.
 
 ## More
 
