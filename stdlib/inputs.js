@@ -15,6 +15,15 @@
 // The types: "text", "int", "float", "bool", "select", "corner", "color", "password", "url" and "time".
 // "corner" is a select with the four corners of the picture: "top left", "top right", "bottom left"
 // and "bottom right", for the place of a widget.
+// The rules a type takes, all of them optional except `options`:
+//   text             required, maxLength, pattern (a regular expression the whole text must match)
+//   int, float       min, max, unit (shown beside the field), step
+//   select           options: a list of texts, or of { value: "..", label: ".." }
+//   color            alpha: true also allows "#rrggbbaa"
+//   password, url    required
+//   bool, corner, time have no rules; a time is "HH:mm"
+// The script gets a number for "int" and "float", true or false for "bool" and text for the rest.
+//
 // Every input may have a `label`, a `help` line shown under the field, a `group` (inputs with the
 // same group stand under one heading) and a `default`.
 //

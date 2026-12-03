@@ -46,8 +46,8 @@ Needs Node, Docker, Git Bash (`bash` on the PATH) and, for work on a PC, Rust.
 .\deploy.ps1     # installs it on the camera of camera.env (ip, username, password)
 ```
 
-Then open `https://<camera>/local/microservices/ui/` as an administrator. The app is not signed: the camera
-must allow unsigned apps (`deploy.ps1` switches that on).
+Then open `https://<camera>/local/microservices/ui/` as an administrator. A build of your own is not signed: the camera
+must allow unsigned apps (`deploy.ps1` switches that on). The releases carry a signed package as well.
 
 ## Working on it
 
@@ -73,4 +73,4 @@ WIT files and the libraries, for writing a service with an AI assistant.
 ## Licence
 
 MIT, see `LICENSE`. The licences of the bundled open source components are in `app/LICENSE`, which
-ships inside the `.eap`. The app is not signed.
+ships inside the `.eap`.

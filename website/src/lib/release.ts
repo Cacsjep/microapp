@@ -9,11 +9,11 @@ export const releasePage = `${repoUrl}/releases/latest`;
 export type Asset = { name: string; size?: number; browser_download_url: string };
 export type Release = { version: string; date: string; url: string; assets: Asset[] };
 
-// The package of a release. A signed build (name ending in _signed.eap) wins over an unsigned one.
-export const targets = [{ arch: 'aarch64', title: 'ARTPEC-8, ARTPEC-9, CV25', note: 'Current Axis cameras with AXIS OS 12' }] as const;
+// The package of a release. A signed build (the name starts with signed_, as Axis signing returns it, or ends in _signed.eap) wins over an unsigned one.
+export const targets = [{ arch: 'aarch64', title: 'ARTPEC-8, ARTPEC-9, CV25' }] as const;
 
 export function assetFor(assets: Asset[], arch: string): (Asset & { signed: boolean }) | undefined {
-	const signed = assets.find((a) => new RegExp(`_${arch}_signed\.eap$`, 'i').test(a.name));
+	const signed = assets.find((a) => new RegExp(`^signed_.*_${arch}\.eap$|_${arch}_signed\.eap$`, 'i').test(a.name));
 	if (signed) return { ...signed, signed: true };
 	const plain = assets.find((a) => new RegExp(`_${arch}\.eap$`, 'i').test(a.name));
 	return plain && { ...plain, signed: false };

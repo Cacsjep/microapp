@@ -141,7 +141,7 @@ export function instructions(): string {
 export function skill(): string {
 	return `---
 name: micro-services
-description: Write a service (a JavaScript file) for the Micro Services app on Axis cameras. Use when asked to write, change or debug a script for Micro Services, an overlay widget for an Axis camera, or anything that names the packages param, vapix, overlay, event, datahub, vdo, kv, storage, files or http of that app.
+description: Write a service (a JavaScript file) for the Micro Services app on Axis cameras. Use when asked to write, change or debug a script for Micro Services, an overlay widget for an Axis camera, the inputs of a script (std/inputs), or anything that names the packages param, vapix, overlay, event, datahub, vdo, kv, storage, files or http of that app.
 ---
 
 ${instructions()}`;

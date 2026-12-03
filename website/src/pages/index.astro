@@ -123,7 +123,7 @@ const shots = [
 					<span class="go"><Icon name="mdiChip" /></span>
 					<span class="grow">
 						<span class="title">{t.arch} <span class="badge" data-signed hidden={!a?.signed}>Signed</span></span>
-						<span class="sub">{t.title} · {t.note}</span>
+						<span class="sub">{t.title}</span>
 					</span>
 					<span class="meta" data-meta>{a ? `${release.version} · ${mb(a.size)}` : ''}</span>
 					<a class="pill primary" data-link href={a?.browser_download_url ?? releasePage}>
@@ -162,7 +162,7 @@ const shots = [
 				if (!r?.assets?.length) return;
 				for (const row of box.querySelectorAll<HTMLElement>('[data-arch]')) {
 					const arch = row.dataset.arch!;
-					const signed = r.assets.find((a: any) => new RegExp(`_${arch}_signed\\.eap$`, 'i').test(a.name));
+					const signed = r.assets.find((a: any) => new RegExp(`^signed_.*_${arch}\\.eap$|_${arch}_signed\\.eap$`, 'i').test(a.name));
 					const asset = signed ?? r.assets.find((a: any) => new RegExp(`_${arch}\\.eap$`, 'i').test(a.name));
 					if (!asset) continue;
 					row.querySelector<HTMLAnchorElement>('[data-link]')!.href = asset.browser_download_url;

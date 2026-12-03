@@ -38,11 +38,11 @@ function sunTimes(date) {
   const declination = Math.asin(Math.sin(longitude * RAD) * Math.sin(23.4397 * RAD));
   const height = (settings.dayIs === "dawn to dusk" ? -6 : -0.833) * RAD;
   const cos = (Math.sin(height) - Math.sin(settings.latitude * RAD) * Math.sin(declination)) / (Math.cos(settings.latitude * RAD) * Math.cos(declination));
-  if (cos > 1) return { always: "night" };
-  if (cos < -1) return { always: "day" };
+  if (cos > 1) return { always: "night", start: 0, end: 0 };
+  if (cos < -1) return { always: "day", start: 0, end: 0 };
   const half = Math.acos(cos) / RAD / 360;
   const ms = (julian) => (julian - 2440587.5) * 86400000;
-  return { start: ms(noon - half) + settings.offsetStart * 60000, end: ms(noon + half) + settings.offsetEnd * 60000 };
+  return { always: null, start: ms(noon - half) + settings.offsetStart * 60000, end: ms(noon + half) + settings.offsetEnd * 60000 };
 }
 
 /**

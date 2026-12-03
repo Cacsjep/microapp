@@ -93,16 +93,23 @@ impl Inputs {
         })
     }
 
-    /// A file was renamed: its values go with it. `to` of `None` is a deleted file.
+    /// A file or a folder was renamed: the values go with it, for a folder those of every script
+    /// inside. `to` of `None` is a deleted file or folder.
     pub fn moved(&self, from: &str, to: Option<&str>) {
+        let from = from.trim_matches('/');
+        let inside = format!("{from}/");
         let mut all = self.lock();
-        if let Some(values) = all.remove(from) {
-            if let Some(to) = to {
-                all.insert(to.to_string(), values);
+        let hit: Vec<String> = all.keys().filter(|script| script.as_str() == from || script.starts_with(&inside)).cloned().collect();
+        if hit.is_empty() {
+            return;
+        }
+        for script in hit {
+            if let (Some(values), Some(to)) = (all.remove(&script), to) {
+                all.insert(format!("{to}{}", &script[from.len()..]), values);
             }
-            if let Err(e) = self.save(&all) {
-                eprintln!("inputs: cannot save {}: {e}", self.file.display());
-            }
+        }
+        if let Err(e) = self.save(&all) {
+            eprintln!("inputs: cannot save {}: {e}", self.file.display());
         }
     }
 
