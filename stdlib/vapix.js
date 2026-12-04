@@ -1,5 +1,6 @@
 // std/vapix: the camera's VAPIX API with less typing. A request builder for the JSON APIs, and
-// ready calls for parameters, device information, I/O ports, virtual inputs, PTZ and audio clips.
+// ready calls for parameters, device information, the list of events, I/O ports, virtual inputs,
+// PTZ and audio clips.
 //
 //   import { call, deviceInfo, params, ptz } from "std/vapix";
 //   const [info, err] = deviceInfo();
@@ -51,17 +52,26 @@
 
 /** @typedef {{ id: number, name: string, location: string, type: string }} Clip */
 
+/**
+ * An event the camera can send. `topic` is its place in the event tree, `name` what the camera's
+ * pages call it. `state` is true for a state that stays (it has a key such as `active`), false
+ * for something that just happens. `keys` are the values an event carries: `values` lists what a
+ * key can be when the camera knows it (the ports of an input, for example). `filter` is ready
+ * for `event.subscribe`: the topic keys, and every other key with null, so all values arrive.
+ * @typedef {{ topic: string, name: string, state: boolean, keys: { name: string, type: string, values: string[] }[], filter: Record<string, string | null> }} EventInfo
+ */
+
 /** An answer as the functions below read it. @typedef {{ status: number, contentType: string, body: string }} Answer */
 
 /**
  * Where the requests go: this camera, or another device. It also remembers what was learned about it.
- * @typedef {{ get: (path: string) => [Answer, null] | [null, Err], post: (path: string, body: string, contentType: string) => [Answer, null] | [null, Err], hasPtz: boolean | null, audioOut: boolean }} Target
+ * @typedef {{ get: (path: string) => [Answer, null] | [null, Err], post: (path: string, body: string | Uint8Array, contentType: string) => [Answer, null] | [null, Err], hasPtz: boolean | null, audioOut: boolean }} Target
  */
 
 const JSON_TYPE = "application/json";
 
 /** @type {Target} This camera, through the `vapix` package. */
-const LOCAL = { get: (path) => vapix.get(path), post: (path, body, contentType) => vapix.post(path, body, contentType), hasPtz: null, audioOut: false };
+const LOCAL = { get: (path) => vapix.get(path), post: (path, body, contentType) => (typeof body === "string" ? vapix.post(path, body, contentType) : vapix.postBytes(path, body, contentType)), hasPtz: null, audioOut: false };
 
 /** @type {Target} Where a request goes right now. A function of `device` switches it for the length of its call. */
 let target = LOCAL;
@@ -106,6 +116,24 @@ function get(path) {
   if (err) return [null, err];
   if (res.status !== 200 && res.status !== 204) return [null, statusErr(res)];
   return [res.body, null];
+}
+
+/**
+ * Sends one request to any address of the camera's VAPIX API and gives the answer as it came. For
+ * the APIs this library has no function for. A GET without a body, a POST with one.
+ * @param {string} path Path and query, starting with "/", for example "/axis-cgi/privacymask.cgi?query=listpxjson".
+ * @param {string | Uint8Array} [body] The body of a POST: text, or bytes for an upload. Leave out for a GET.
+ * @param {string} [contentType] The Content-Type of the body. "application/json" when left out.
+ * @returns {[Answer, null] | [null, Err]} The answer with its `status`, `contentType` and `body`. A status such as 404 is an answer, not an err.
+ * @example
+ * const [res, err] = request("/axis-cgi/privacymask.cgi?query=listpxjson");
+ * if (!err && res.status === 200) log.info(res.body);
+ */
+export function request(path, body, contentType) {
+  str(path, "path");
+  if (body === undefined) return target.get(path);
+  if (typeof body !== "string" && !(body instanceof Uint8Array)) throw new TypeError("body must be text or a Uint8Array");
+  return target.post(path, body, contentType === undefined ? JSON_TYPE : str(contentType, "contentType"));
 }
 
 /**
@@ -225,6 +253,75 @@ export function deviceInfo() {
     },
     null,
   ];
+}
+
+/**
+ * Lists the events this camera can send, with the keys each one carries. Look here before you
+ * subscribe: a filter that names a key the event does not have never matches, without an error.
+ * @param {string} [search] Only the events whose topic or name holds this text, in any case: "ObjectAnalytics", "VirtualInput".
+ * @returns {[EventInfo[], null] | [null, Err]} The events.
+ * @example
+ * const [found, err] = events("ObjectAnalytics");
+ * if (!err) for (const e of found) log.info(e.name, JSON.stringify(e.filter));
+ */
+export function events(search) {
+  if (search !== undefined) str(search, "search");
+  const body = '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><s:Body><GetEventInstances xmlns="http://www.axis.com/vapix/ws/event1"/></s:Body></s:Envelope>';
+  const [res, err] = target.post("/vapix/services", body, "application/soap+xml; action=http://www.axis.com/vapix/ws/event1/GetEventInstances");
+  if (err) return [null, err];
+  if (res.status !== 200) return [null, statusErr(res)];
+  const xml = res.body;
+  /** @param {string} text */
+  const plain = (text) => text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  /** @param {string} attrs @param {string} name */
+  const attr = (attrs, name) => {
+    const m = new RegExp("(?:^|\\s)" + name + '="([^"]*)"').exec(attrs);
+    return m ? plain(m[1]) : "";
+  };
+  /** @type {EventInfo[]} */
+  const out = [];
+  /** @type {{ tag: string, nice: string }[]} */
+  const stack = [];
+  /** @type {EventInfo | null} */
+  let cur = null;
+  /** @type {{ name: string, type: string, values: string[] } | null} */
+  let item = null;
+  let inSet = false;
+  let last = 0;
+  const tags = /<(\/)?([A-Za-z_][\w:.-]*)([^<>]*?)(\/)?>/g;
+  for (let m = tags.exec(xml); m; m = tags.exec(xml)) {
+    const [, close, tag, attrs, alone] = m;
+    const local = tag.slice(tag.indexOf(":") + 1);
+    if (!inSet) inSet = !close && local === "TopicSet";
+    else if (cur) {
+      if (!close && local === "SimpleItemInstance") {
+        item = { name: attr(attrs, "Name"), type: attr(attrs, "Type").replace(/^xsd:/, ""), values: [] };
+        cur.keys.push(item);
+        cur.filter[item.name] = null;
+      } else if (close && local === "Value" && item) item.values.push(plain(xml.slice(last, m.index).trim()));
+      else if (close && local === "MessageInstance") cur = null;
+    } else if (close) {
+      if (local === "TopicSet") break;
+      stack.pop();
+    } else if (local === "MessageInstance") {
+      if (!stack.length) continue;
+      /** @type {Record<string, string | null>} */
+      const filter = {};
+      let ns = "tns1";
+      stack.forEach((level, i) => {
+        const colon = level.tag.indexOf(":");
+        if (colon > 0) ns = level.tag.slice(0, colon);
+        filter[ns + ":topic" + i] = level.tag.slice(colon + 1);
+      });
+      const info = { topic: stack.map((level) => level.tag).join("/"), name: stack[stack.length - 1].nice, state: attr(attrs, "aev:isProperty") === "true", keys: [], filter };
+      out.push(info);
+      if (!alone) cur = info;
+    } else if (!alone) stack.push({ tag, nice: attr(attrs, "aev:NiceName") || local });
+    last = tags.lastIndex;
+  }
+  if (!inSet) return [null, { code: 7, message: "The camera's list of events could not be read" }];
+  const text = (search || "").toLowerCase();
+  return [out.filter((e) => (e.topic + "\n" + e.name).toLowerCase().includes(text)), null];
 }
 
 /**
@@ -510,7 +607,7 @@ export function stopClip() {
 
 /**
  * The functions of this library, aimed at another Axis device.
- * @typedef {{ call: typeof call, params: typeof params, setParam: typeof setParam, deviceInfo: typeof deviceInfo, virtualInput: typeof virtualInput, ports: typeof ports, setPort: typeof setPort, ptz: typeof ptz, clips: typeof clips, playClip: typeof playClip, stopClip: typeof stopClip }} Device
+ * @typedef {{ request: typeof request, call: typeof call, params: typeof params, setParam: typeof setParam, deviceInfo: typeof deviceInfo, events: typeof events, virtualInput: typeof virtualInput, ports: typeof ports, setPort: typeof setPort, ptz: typeof ptz, clips: typeof clips, playClip: typeof playClip, stopClip: typeof stopClip }} Device
  */
 
 /** The codes of the `http` package as the codes of this library. */
@@ -518,7 +615,7 @@ const HTTP_CODES = [3, 1, 1, 3, 3, 3, 3, 5, 4, 6, 6];
 
 /**
  * Another Axis device in the network: the same functions as this library has for the camera
- * itself (`call`, `params`, `setParam`, `deviceInfo`, `virtualInput`, `ports`, `setPort`, `ptz`,
+ * itself (`request`, `call`, `params`, `setParam`, `deviceInfo`, `events`, `virtualInput`, `ports`, `setPort`, `ptz`,
  * `clips`, `playClip`, `stopClip`), aimed at that device.
  *
  * The requests leave the camera through the `http` package and log in with the user name and
@@ -540,7 +637,7 @@ export function device(options) {
   /**
    * @param {string} method
    * @param {string} path
-   * @param {string} [body]
+   * @param {string | Uint8Array} [body]
    * @param {string} [contentType]
    * @returns {[Answer, null] | [null, Err]}
    */
@@ -573,10 +670,12 @@ export function device(options) {
       }
     );
   return {
+    request: on(request),
     call: on(call),
     params: on(params),
     setParam: on(setParam),
     deviceInfo: on(deviceInfo),
+    events: on(events),
     virtualInput: on(virtualInput),
     ports: on(ports),
     setPort: on(setPort),

@@ -191,6 +191,40 @@ impl Agent {
         Ok(body)
     }
 
+    /// Reads a web page for the agent: `{"url": "https://..."}`. The answer is JSON with the
+    /// status, the address that answered, the content type and the body as text. The rules of the
+    /// http package hold: never the camera itself, certificates are checked.
+    pub fn fetch(&self, body: &str) -> Result<String, String> {
+        let http = self.http()?;
+        let url = kv::parse(body.trim()).and_then(|members| members.get("url").and_then(|value| kv::string(value))).ok_or("Missing the url")?;
+        if !(url.starts_with("https://") || url.starts_with("http://")) || url.len() > MAX_VALUE || url.chars().any(|c| c.is_control() || c == ' ') {
+            return Err("The address must start with https:// or http://".into());
+        }
+        // The model chooses the address, and what it reads goes to the provider: only public hosts,
+        // not the devices beside the camera (a router's page, another camera).
+        let host = url.split("://").nth(1).unwrap_or("").split(['/', '?', '#']).next().unwrap_or("").rsplit('@').next().unwrap_or("");
+        let name = if host.starts_with('[') { host.split(']').next().unwrap_or("").trim_start_matches('[') } else { host.rsplit_once(':').map_or(host, |(name, port)| if port.chars().all(|c| c.is_ascii_digit()) { name } else { host }) };
+        let private = match name.parse::<std::net::IpAddr>() {
+            Ok(std::net::IpAddr::V4(ip)) => ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || (ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64),
+            Ok(std::net::IpAddr::V6(_)) => true,
+            Err(_) => !name.contains('.') || [".local", ".lan", ".home", ".internal", ".localhost"].iter().any(|end| name.to_ascii_lowercase().ends_with(end)),
+        };
+        if private {
+            return Err("The agent reads public web pages only, not addresses in the camera's own network".into());
+        }
+        let headers = vec![("Accept".to_string(), "text/html,text/plain,application/json;q=0.9,*/*;q=0.5".to_string())];
+        let request = Request { method: "GET".into(), url, headers, body: None, timeout: Duration::from_secs(30), insecure: false };
+        let answer = http.request(&request, &|| false).map_err(|e| e.message)?;
+        let content_type = answer.headers.iter().find(|(name, _)| name == "content-type").map(|(_, value)| value.as_str()).unwrap_or("");
+        Ok(format!(
+            "{{\"status\":{},\"url\":{},\"contentType\":{},\"body\":{}}}",
+            answer.status,
+            json(&answer.url),
+            json(content_type),
+            json(&String::from_utf8_lossy(&answer.body))
+        ))
+    }
+
     /// Passes a chat request on to the provider. The answer is a stream for the page: first
     /// `event: tunnel` when the provider accepted the request, then the provider's own stream as
     /// it is; or one `event: tunnel-error` with the status and the provider's answer, or with a

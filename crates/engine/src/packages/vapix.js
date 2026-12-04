@@ -10,6 +10,7 @@
   globalThis.vapix = Object.freeze({
     get: (path) => response(host.vapixGet(lib.str(path, 'path'))),
     post: (path, body, contentType) => response(host.vapixPost(lib.str(path, 'path'), lib.str(body, 'body'), lib.str(contentType, 'contentType'))),
+    postBytes: (path, body, contentType) => response(host.vapixPostBytes(lib.str(path, 'path'), lib.bytes(body, 'body'), lib.str(contentType, 'contentType'))),
     getBytes: (path) => response(host.vapixGetBytes(lib.str(path, 'path'))),
   })
 })(globalThis.__host, globalThis.__lib)

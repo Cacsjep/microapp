@@ -50,11 +50,18 @@ These are global objects, no import: `param`, `log`, `vapix`, `storage`, `overla
 ## The libraries
 
 Libraries are imported: `import { format } from "std/time"`. They are `std/inputs`, `std/draw`, `std/scene`,
-`std/geometry`, `std/vapix`, `std/aoa`, `std/time`, `std/xml`, `std/csv`, `std/encoding`, `std/recordings` and `std/test`. Their functions follow with their JSDoc.
+`std/geometry`, `std/vapix`, `std/aoa`, `std/overlays`, `std/time`, `std/xml`, `std/csv`, `std/encoding`, `std/recordings` and `std/test`. Their functions follow with their JSDoc.
 Another Axis device in the network (an I/O module, a speaker, a second camera) is called with `device({ host, user, password })`
 of `std/vapix`, which gives the same functions aimed at that device: `io.setPort(0, true)`. AXIS Object Analytics is read
 with `std/aoa` (`occupancy("Gate")`, `counts("Entrance")`). Any other server that asks for a login gets
 `auth: { user, password }` in `http.request`; never build a digest login by hand.
+The camera's own overlays are `std/overlays`: a text or picture the camera burns into the video and keeps after
+the script ends (`addText`, `setText`, `setDynamicText`), its picture store, and privacy masks (`addMask` with the
+corners of an `area` input). Use the `overlay` package instead when the script paints its own widget.
+An event of the camera is subscribed with the keys it really has. `events("ObjectAnalytics")` of `std/vapix`
+lists the events with their keys and a `filter` ready for `event.subscribe`. A filter with a key the event does
+not have never matches and gives no error, the script just waits: only a state has `active`, an event that just
+happens (a crossed line, a count) has other keys. Look the event up first, do not copy the keys of another event.
 A user's own files import each other with relative paths: `import { helper } from "./helper.js"`.
 
 ## How a service looks

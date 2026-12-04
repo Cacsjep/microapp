@@ -197,6 +197,17 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   through a module variable (`target`), which a function of a device switches for the length of its call.
   `std/aoa` reads AXIS Object Analytics (`/local/objectanalytics/control.cgi`, API 1.2). The test server
   (`tests/http-server.mjs`) asks for logins and plays an Axis I/O module; no real second Axis device was tested.
+- `std/overlays` is the camera's own overlay API (dynamicoverlay.cgi, the picture store, dynamic texts
+  #D1 to #D16, overlaymodifiers.cgi, privacymask.cgi), not the `overlay` package. Its API error codes
+  (100 to 321) get 1000 added, so they do not read as HTTP statuses. A picture upload is a multipart
+  body of bytes: `vapix.postBytes`. What it makes stays on the camera after the script ends, so
+  `tests/std-overlays.js` removes everything it adds. Mask corners are fractions, sent as pixels of the
+  largest resolution (`Properties.Image.Resolution`).
+- `events()` of `std/vapix` reads GetEventInstances (`/vapix/services`, SOAP) and gives each event's keys
+  and a ready filter. It exists because a filter with a key the event lacks never matches and gives no
+  error (an agent copied `active` from the virtual input example onto an Object Analytics event).
+- The agent's `fetch_url` tool reads a web page through the host (`POST api/agent/fetch`, a GET with the
+  rules of the http package); the page turns the HTML into text (`pageText`) and hands it out in parts.
 - Scripts are ES modules: top-level `return` is a syntax error. Tests and examples use if/else or a function.
 - `npm run dev:camera`: the Vite proxy keeps a run's stream open after the browser is gone, so a script
   left running there is not stopped by the host. Press Stop. On the camera itself it is stopped.

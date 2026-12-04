@@ -15,6 +15,7 @@ const KEY_HINT = { anthropic: 'console.anthropic.com', openai: 'platform.openai.
 const DEFAULT_MODEL = { anthropic: 'claude-opus-5-5' }
 const MAX_STEPS = 40
 const MAX_OUTPUT = 12000
+const MAX_PAGE = 30000
 
 // ---- The tools the model may call. One list, turned into each provider's form. ----
 const TOOLS = [
@@ -41,6 +42,12 @@ const TOOLS = [
     description: 'Runs a script of the user on the camera and returns what it logged. The user is asked first and may say no. A script that does not end by itself (a service) is stopped after `seconds`. Only one script can run from the editor at a time.',
     properties: { path: { type: 'string', description: 'The script to run.' }, seconds: { type: 'integer', description: 'How long to let it run before it is stopped, 2 to 60. Default 8.' }, reason: { type: 'string', description: 'One short sentence for the user: what the run will show and what it does to the camera.' } },
     required: ['path', 'reason'],
+  },
+  {
+    name: 'fetch_url',
+    description: 'Reads a page of the web as text, to look something up: the documentation of an API the script calls, above all the VAPIX reference of Axis (https://developer.axis.com/vapix/, for example https://developer.axis.com/vapix/network-video/overlay-api), or a link the user gave you. A long page comes in parts: the result says how to get the next one. It cannot search the web and reaches only public addresses, not the camera or other devices in its network.',
+    properties: { url: { type: 'string', description: 'The address, starting with https://.' }, offset: { type: 'integer', description: 'Where in the text to start, for the next part of a long page. Default 0.' } },
+    required: ['url'],
   },
 ]
 const schemaOf = (tool) => ({ type: 'object', properties: tool.properties, required: tool.required })
@@ -285,6 +292,8 @@ export function instructions({ info, dts, std, examples }) {
 - After write_file and edit_file the result tells you what the editor's type check found. Fix those problems before you say you are done.
 - run_script runs on the real camera, and the user is asked before each run. Use it when a run tells you something: after writing a script, to see that it starts and logs what you expect, or to find out a fact about this camera. Say in \`reason\` what the run will do, above all when it touches real things (switching an output, sending a request, writing a file). If the user declines, go on without the run and say what was not tested. Do not run the same thing again and again.
 - You do not know this camera's ports, topics, event names or parameters in advance. When the script depends on them, find out instead of guessing: write a small script named \`probe.js\` that logs what you need (for example the port list, \`datahub.topics()\`, an event you subscribe to for a few seconds), run it, read the output.
+- An event of the camera is subscribed with the keys it really has. Before you write the filter, look the event up with a probe that logs \`events("...")\` of std/vapix (the keys and a ready filter). Never copy the keys of another event: a filter with a key the event lacks waits forever without an error.
+- fetch_url reads a web page. Use it when the script needs an API you do not know for sure (a VAPIX API beyond the libraries: https://developer.axis.com/vapix/, or another service's documentation) and when the user gives you a link. Do not use it for what your instructions already hold.
 - A service loops forever, so a test run of it is stopped after a few seconds. That is a pass when the log shows what you expect.
 - The rules below were written for assistants that answer with a file in a chat. Here you do not answer with the file: you write it with the tools. Everything else in them applies.${missing.length ? '\n- This camera does not have these packages, so do not use them: ' + missing.join(', ') + '.' : ''}`,
     guide.trim(),
@@ -293,6 +302,20 @@ export function instructions({ info, dts, std, examples }) {
     '## Model services\n\n' + models.map((e) => '### ' + e.name + '\n\n```js\n' + e.text.replace(/\r\n/g, '\n').trim() + '\n```').join('\n\n'),
     '## Examples you can read\n\nWith read_file, as "examples/<folder>/<name>":\n\n' + examples.map((e) => '- examples/' + e.package + '/' + e.name + ': ' + firstLine(e.text)).join('\n'),
   ].join('\n\n')
+}
+
+// The readable text of a web page: no scripts, styles and navigation, one line per block.
+export function pageText(body, contentType) {
+  if (!/html/i.test(contentType) && !/^\s*<(!doctype|html)/i.test(body)) return body
+  const doc = new DOMParser().parseFromString(body, 'text/html')
+  for (const el of doc.querySelectorAll('script, style, noscript, svg, nav, header, footer, aside, iframe, form, button')) el.remove()
+  for (const el of doc.querySelectorAll('pre')) el.textContent = '\n```\n' + el.textContent + '\n```\n'
+  for (const el of doc.querySelectorAll('h1, h2, h3, h4')) el.textContent = '\n' + '#'.repeat(+el.tagName[1]) + ' ' + el.textContent + '\n'
+  for (const el of doc.querySelectorAll('td, th')) el.append(' | ')
+  for (const el of doc.querySelectorAll('p, li, tr, div, br, section, table, dt, dd')) el.append('\n')
+  const root = doc.querySelector('main, article') || doc.body
+  const title = doc.title ? doc.title.trim() + '\n\n' : ''
+  return title + (root ? root.textContent : '').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
 // ---- A little Markdown for the model's replies: paragraphs, lists, code, bold. ----
@@ -452,6 +475,7 @@ export function createAgent({ root, esc, icon, env }) {
     const exists = env.files().some((f) => f.path === path)
     changed.set(path, exists ? await env.read(path) : null)
   }
+  let pages = { url: '', text: '' } // the page read last, so its next part needs no second request
   const live = new Map() // index of a call that is still arriving -> { path, writer: Promise, latest }
   async function finishWrite(path, text, index) {
     const started = live.get(index)
@@ -519,6 +543,27 @@ export function createAgent({ root, esc, icon, env }) {
       } catch (e) {
         item.bad = true
         return { error: true, text: 'The run did not start: ' + e.message }
+      } finally { item.busy = false }
+    }
+    if (call.name === 'fetch_url') {
+      const url = String(a.url || '')
+      const item = say('eye', 'Reading ' + url.replace(/^https?:\/\//, '').slice(0, 60))
+      try {
+        if (pages.url !== url) {
+          const r = await fetch(env.fresh('agent/fetch'), { method: 'POST', body: JSON.stringify({ url }), signal: busy ? busy.signal : undefined })
+          const got = await r.json().catch(() => null)
+          if (!r.ok || !got) throw new Error((got && got.error) || 'the camera answered ' + r.status)
+          if (got.status !== 200) throw new Error('the site answered ' + got.status)
+          pages = { url, text: pageText(got.body, got.contentType) }
+        }
+        const from = Math.max(0, Math.round(+a.offset) || 0)
+        const part = pages.text.slice(from, from + MAX_PAGE)
+        const next = from + part.length
+        item.text = 'Read ' + url.replace(/^https?:\/\//, '').slice(0, 60)
+        return { text: (part || '(nothing there)') + (next < pages.text.length ? '\n\n(Characters ' + from + ' to ' + next + ' of ' + pages.text.length + '. Call fetch_url again with offset ' + next + ' for the next part.)' : '') }
+      } catch (e) {
+        item.bad = true
+        return { error: true, text: 'Could not read ' + url + ': ' + e.message }
       } finally { item.busy = false }
     }
     return { error: true, text: 'There is no tool "' + call.name + '".' }
@@ -615,6 +660,8 @@ export function createAgent({ root, esc, icon, env }) {
   function send(text) {
     text = text.trim()
     if (!text || busy) return
+    if (sent[sent.length - 1] !== text) sent.push(text)
+    recall = -1
     if (!ready()) { view = 'settings'; note = 'Choose a provider, a key and a model first.'; return render() }
     shown = shown.filter((item) => !item.retry)
     history.push({ role: 'user', text })
@@ -644,9 +691,26 @@ export function createAgent({ root, esc, icon, env }) {
     text.value = ''
     send(value)
   })
+  // Arrow up in the empty box brings back what was sent last, again for the one before; arrow down goes forward.
+  const sent = []
+  let recall = -1
   root.addEventListener('keydown', (e) => {
+    if (e.target.id === 'agText' && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && sent.length) {
+      const box = e.target
+      const up = e.key === 'ArrowUp'
+      // Inside a recalled text of several lines the arrows move the caret, until it is in the first or last line.
+      const edge = up ? !box.value.slice(0, box.selectionStart).includes('\n') : !box.value.slice(box.selectionEnd).includes('\n')
+      if (box.value === '' ? up : recall >= 0 && box.value === sent[recall] && edge) {
+        e.preventDefault()
+        recall = recall < 0 ? sent.length - 1 : up ? Math.max(0, recall - 1) : recall + 1
+        if (recall >= sent.length) recall = -1
+        box.value = recall < 0 ? '' : sent[recall]
+        box.setSelectionRange(box.value.length, box.value.length)
+      }
+    }
     if (e.target.id === 'agText' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); root.querySelector('#agForm').requestSubmit() }
   })
+  root.addEventListener('input', (e) => { if (e.target.id === 'agText') recall = -1 })
   root.addEventListener('click', async (e) => {
     const on = (selector) => e.target.closest(selector)
     if (on('#agSend') && busy) return stop()

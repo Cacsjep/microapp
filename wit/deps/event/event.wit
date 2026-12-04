@@ -67,7 +67,11 @@ interface events {
   ///
   /// An event matches when it has every key of the filter with the same value. A key with the
   /// value null matches any value. The events you get from `event.wait` hold the keys of the
-  /// filter, so name a key with null to read a value you do not filter on. A subscription to a
+  /// filter, so name a key with null to read a value you do not filter on. A key the event does
+  /// not have means that nothing ever matches, and there is no error: the script just waits. Only
+  /// a state has a key such as `active`; an event that just happens (a line was crossed) has its
+  /// own keys. `events` of "std/vapix" lists every event of the camera with its keys and a
+  /// ready filter. A subscription to a
   /// state gets the current state as its first event. Events are kept until `event.wait` takes
   /// them, at most 100 per subscription, then the oldest are dropped. The subscription ends with
   /// `event.unsubscribe` or when the script ends.

@@ -136,12 +136,18 @@ function saveAll() {
 async function saveNow() {
   clearTimeout(saveTimer)
   let problem = ''
-  for (const path of [...dirty]) {
-    const text = texts.get(path)
-    problem = await ask(fileUrl(path), { method: 'PUT', body: text })
-    if (!problem && texts.get(path) === text) dirty.delete(path)
-    if (problem) { problem = 'Could not save ' + path + ': ' + problem; break }
+  // A text that changed while it was on its way is sent again, so what is saved is what is shown.
+  for (let round = 0; round < 5 && dirty.size && !problem; round++) {
+    for (const path of [...dirty]) {
+      const text = texts.get(path)
+      problem = await ask(fileUrl(path), { method: 'PUT', body: text })
+      if (!problem && texts.get(path) === text) dirty.delete(path)
+      if (problem) { problem = 'Could not save ' + path + ': ' + problem; break }
+      // A script that is running keeps the text it started with.
+      if (run && run.id && !run.stale && isScript(path)) { run.stale = true; showRunBtn() }
+    }
   }
+  if (!problem && dirty.size) saveTimer = setTimeout(saveAll, 1500)
   fileProblem(problem)
   renderFiles()
   return !problem
@@ -832,9 +838,10 @@ const runBtn = $('runBtn')
 
 function showRunBtn() {
   const on = !!run
-  runBtn.className = 'pill lead run ' + (on ? 'danger' : 'primary')
-  runBtn.innerHTML = icon(on ? I.stop : I.play) + (on ? 'Stop' : 'Run')
-  runBtn.dataset.tip = on ? 'Stop the script' : 'Runs the open file. Ctrl+Enter'
+  const stale = on && run.stale && !run.again && !runTap
+  runBtn.className = 'pill lead run ' + (on && !stale ? 'danger' : 'primary')
+  runBtn.innerHTML = icon(on && !stale ? I.stop : I.play) + (stale ? 'Restart' : on ? 'Stop' : 'Run')
+  runBtn.dataset.tip = stale ? 'The script changed since this run started: stops it and runs the new text. Ctrl+Enter' : on ? 'Stop the script' : 'Runs the open file. Ctrl+Enter'
   runBtn.disabled = !on && !(current && isScript(current) && !isStd(current))
 }
 // The camera's time of a line, shown in this browser's time zone.
@@ -864,11 +871,14 @@ function endRun(cls, html) {
   if (runTap) runTap.end(html ? html.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : '')
   if (run.id) filesAfterRun()
   if (run.source) run.source.close()
+  const again = run.again
   run = null
   const busy = lines.querySelector('.busy')
   if (busy) busy.remove()
   if (html) addLine('end ' + cls, html)
   showRunBtn()
+  // The restart runs the file that was running, also when another one is open by now.
+  if (again && cls !== 'bad' && FILES.some((f) => f.path === again)) { startedAt = Date.now(); startRun(again) }
 }
 function sendStop() {
   if (!run) return
@@ -911,12 +921,12 @@ function attach(mine, id) {
   // The stream ends with the run; an error before that means the connection broke.
   source.onerror = () => { if (run === mine) endRun('bad', 'Lost the connection to the camera. The script is stopped when nobody reads its output.') }
 }
-async function startRun() {
-  if (!current || !isScript(current) || isStd(current)) return
+async function startRun(again) {
+  const file = again || current
+  if (!file || !isScript(file) || isStd(file)) return
   if (watching) { stopWatching(); lines.textContent = '' }
   if (lines.children.length) addLine('end', '')
-  const file = current
-  const mine = (run = { id: 0, source: null, failure: null, stopWanted: false })
+  const mine = (run = { id: 0, file, source: null, failure: null, stopWanted: false })
   showBusy()
   // A run starts from the saved files, so everything is saved first.
   if (!(await saveAll())) return endRun('bad', 'The run was not started because a file could not be saved')
@@ -946,7 +956,13 @@ async function startRun() {
 let startedAt = 0
 function toggleRun() {
   if (run) {
-    if (Date.now() - startedAt > 400) sendStop()
+    if (Date.now() - startedAt <= 400) return
+    // A run whose script changed since it started is stopped and started again with the new text.
+    // A second press takes the restart back: the run is only stopped.
+    if (run.again) run.again = ''
+    else if (run.stale && !runTap) run.again = run.file
+    showRunBtn()
+    sendStop()
   } else {
     startedAt = Date.now()
     startRun()

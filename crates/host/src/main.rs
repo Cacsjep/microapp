@@ -187,6 +187,10 @@ impl App {
                 Ok(body) => Response::json(200, body),
                 Err(text) => error(502, &text),
             },
+            ("POST", ["api", "agent", "fetch"]) => match self.agent.fetch(&String::from_utf8_lossy(&request.body)) {
+                Ok(body) => Response::json(200, body),
+                Err(text) => error(502, &text),
+            },
             ("POST", ["api", "agent", "chat"]) => match self.agent.chat(request.body.clone()) {
                 Ok(stream) => return Answer::Stream(stream),
                 Err(text) => error(400, &text),

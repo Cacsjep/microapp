@@ -65,6 +65,19 @@ interface http {
   /// @example             const [res, err] = vapix.post("/axis-cgi/basicdeviceinfo.cgi", JSON.stringify({ apiVersion: "1.0", method: "getAllProperties" }), "application/json");
   post: func(path: string, body: string, content-type: string) -> result<response, error>;
 
+  /// Sends a POST request with a body of bytes to this camera's VAPIX API.
+  ///
+  /// For a body that is not text, such as a picture inside a "multipart/form-data" upload. The
+  /// rules of `vapix.get` apply: the request goes to this camera only, it has administrator
+  /// rights, and every answer of the camera is a value with its `status`. The body is at most 4 MB.
+  ///
+  /// @param path          Path and query, starting with "/", for example "/axis-cgi/uploadoverlayimage.cgi".
+  /// @param body          The request body as a Uint8Array.
+  /// @param content-type  The Content-Type of the body, for example "multipart/form-data; boundary=x".
+  /// @error               The path is not valid, the body is too large, the camera did not answer in time, or the answer is too large.
+  /// @example             const [res, err] = vapix.postBytes("/axis-cgi/uploadoverlayimage.cgi", body, "multipart/form-data; boundary=x");
+  post-bytes: func(path: string, body: list<u8>, content-type: string) -> result<response, error>;
+
   /// Sends a GET request to this camera's VAPIX API and returns the body as bytes.
   ///
   /// For answers that are not text, such as a snapshot from "/axis-cgi/jpg/image.cgi". The rules

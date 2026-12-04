@@ -1,0 +1,7 @@
+{
+  "name": "Overlay OFF - AOA Trigger",
+  "description": "Hides the camera's privacy masks for a while each time a scenario of AXIS Object Analytics fires, for example when somebody crosses a line, then shows them again. You pick the scenario and how long the masks stay hidden. The masks themselves are made in the camera's own pages. Needs version 1.2.0 of the app.",
+  "script": "examples/std-overlays/overlay-off-aoa-trigger.js",
+  "packages": ["event", "vapix", "std/overlays"],
+  "network": ""
+}

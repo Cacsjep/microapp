@@ -51,7 +51,7 @@ pub struct Request<'a> {
     pub method: &'static str,
     pub path: &'a str,
     /// Content type and body of a POST.
-    pub body: Option<(&'a str, &'a str)>,
+    pub body: Option<(&'a str, &'a [u8])>,
 }
 
 pub struct Response {
@@ -107,15 +107,27 @@ fn check_path(path: &str) -> Result<(), wit::Error> {
     Ok(())
 }
 
+fn check_post(path: &str, content_type: &str) -> Result<(), wit::Error> {
+    check_path(path)?;
+    if content_type.bytes().any(|b| b < 0x20 || b >= 0x7f) {
+        return Err(wit::Error { code: BAD_ARGUMENT, message: "The content type must not contain control characters or characters outside ASCII".into() });
+    }
+    Ok(())
+}
+
 impl wit::Host for State {
     fn get(&mut self, path: String) -> Result<wit::Response, wit::Error> {
         check_path(&path)?;
         send(self, Request { method: "GET", path: &path, body: None })
     }
     fn post(&mut self, path: String, body: String, content_type: String) -> Result<wit::Response, wit::Error> {
-        check_path(&path)?;
-        if content_type.bytes().any(|b| b < 0x20 || b >= 0x7f) {
-            return Err(wit::Error { code: BAD_ARGUMENT, message: "The content type must not contain control characters or characters outside ASCII".into() });
+        check_post(&path, &content_type)?;
+        send(self, Request { method: "POST", path: &path, body: Some((&content_type, body.as_bytes())) })
+    }
+    fn post_bytes(&mut self, path: String, body: Vec<u8>, content_type: String) -> Result<wit::Response, wit::Error> {
+        check_post(&path, &content_type)?;
+        if body.len() > MAX_BODY {
+            return Err(wit::Error { code: BAD_ARGUMENT, message: format!("The body is larger than {} MB", MAX_BODY / (1024 * 1024)) });
         }
         send(self, Request { method: "POST", path: &path, body: Some((&content_type, &body)) })
     }
@@ -330,7 +342,7 @@ fn exchange(request: &Request, authorization: &str, run: &State) -> Result<Respo
     message.push_str("\r\n");
     let mut message = message.into_bytes();
     if let Some((_, body)) = request.body {
-        message.extend_from_slice(body.as_bytes());
+        message.extend_from_slice(body);
     }
 
     let mut sent = 0;

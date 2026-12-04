@@ -1,8 +1,8 @@
 //! vapix: the camera's own VAPIX HTTP API. Script side of wit/deps/vapix/vapix.wit.
 
-use super::{answer, bytes, Package};
+use super::{answer, bytes, take_bytes, Package};
 use crate::host::vapix::http;
-use rquickjs::{Array, Ctx, Function, Object};
+use rquickjs::{Array, Ctx, Function, Object, TypedArray};
 
 pub const PACKAGE: Package = Package { name: "vapix", install, glue: include_str!("vapix.js") };
 
@@ -39,6 +39,10 @@ fn install<'js>(ctx: &Ctx<'js>, host: &Object<'js>) -> rquickjs::Result<()> {
     host.set(
         "vapixPost",
         Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String, body: String, content_type: String| response(ctx, http::post(&path, &body, &content_type)))?,
+    )?;
+    host.set(
+        "vapixPostBytes",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String, body: TypedArray<'js, u8>, content_type: String| response(ctx, http::post_bytes(&path, &take_bytes(&body), &content_type)))?,
     )?;
     host.set("vapixGetBytes", Function::new(ctx.clone(), move |ctx: Ctx<'js>, path: String| bytes_response(ctx, http::get_bytes(&path)))?)?;
     Ok(())
