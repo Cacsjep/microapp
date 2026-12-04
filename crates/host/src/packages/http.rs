@@ -23,6 +23,8 @@
 //!   in a thread of its own (this libcurl resolves names synchronously, which would block).
 //! - No proxy (CURLOPT_PROXY ""), no cookies, no .netrc, a fresh curl handle per transfer: nothing
 //!   of the host, of VAPIX or of an earlier call can reach a request.
+//! - A login (`auth`) is answered here, not by curl: basic, or digest with MD5 or SHA-256. What a
+//!   server asked for is kept for the run (`Logins`), so later calls log in with their first request.
 
 use crate::bindings::host::http::client as wit;
 use crate::glib;
@@ -123,11 +125,12 @@ struct Input {
     content_type: Option<String>,
     timeout_ms: Option<u32>,
     insecure: Option<bool>,
+    auth: Option<wit::Auth>,
 }
 
 impl From<wit::Options> for Input {
     fn from(o: wit::Options) -> Input {
-        Input { method: o.method, url: o.url, headers: o.headers, body: o.body, content_type: None, timeout_ms: o.timeout_ms, insecure: o.insecure }
+        Input { method: o.method, url: o.url, headers: o.headers, body: o.body, content_type: None, timeout_ms: o.timeout_ms, insecure: o.insecure, auth: o.auth }
     }
 }
 
@@ -141,9 +144,27 @@ fn value_ok(value: &str) -> bool {
     !value.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f)
 }
 
-fn build(input: Input) -> Result<Request, HttpError> {
+fn build(input: Input) -> Result<(Request, Option<Login>), HttpError> {
     let bad = |message: String| Err(error(BAD_ARGUMENT, message));
     target(&input.url)?;
+    let login = match input.auth {
+        None => None,
+        Some(auth) => {
+            let kind = match auth.type_.as_deref().map(str::to_ascii_lowercase).as_deref() {
+                None | Some("auto") => Kind::Auto,
+                Some("digest") => Kind::Digest,
+                Some("basic") => Kind::Basic,
+                Some(_) => return bad("auth.type must be \"auto\", \"digest\" or \"basic\"".into()),
+            };
+            if auth.user.is_empty() || !value_ok(&auth.user) || !value_ok(&auth.password) {
+                return bad("auth.user must not be empty, and user and password must not contain control characters".into());
+            }
+            if input.headers.iter().flatten().any(|(name, _)| is(name, "authorization")) {
+                return bad("Give either `auth` or an Authorization header, not both".into());
+            }
+            Some(Login { user: auth.user, password: auth.password, kind })
+        }
+    };
     let method = input.method.unwrap_or_else(|| "GET".into()).to_ascii_uppercase();
     if !METHODS.contains(&method.as_str()) {
         return bad(format!("The method must be one of {}", METHODS.join(", ")));
@@ -197,14 +218,329 @@ fn build(input: Input) -> Result<Request, HttpError> {
         Some(ms) if ms > MAX_TIMEOUT_MS => return bad(format!("timeoutMs must be at most {MAX_TIMEOUT_MS} (5 minutes)")),
         Some(ms) => Duration::from_millis(ms as u64),
     };
-    Ok(Request { method, url: input.url, headers, body, timeout, insecure: input.insecure.unwrap_or(false) })
+    Ok((Request { method, url: input.url, headers, body, timeout, insecure: input.insecure.unwrap_or(false) }, login))
 }
 
-fn send(state: &State, input: Input) -> Result<Response, wit::Error> {
+fn send(state: &mut State, input: Input) -> Result<Response, wit::Error> {
     let wit_error = |e: HttpError| wit::Error { code: e.code, message: e.message };
-    let handle = state.packages.http.as_deref().ok_or_else(|| wit::Error { code: 0, message: "http is not available on this device".into() })?;
-    let request = build(input).map_err(wit_error)?;
-    handle.request(&request, &|| state.cancelled()).map_err(wit_error)
+    let handle = state.packages.http.clone().ok_or_else(|| wit::Error { code: 0, message: "http is not available on this device".into() })?;
+    let (mut request, login) = build(input).map_err(wit_error)?;
+    let Some(login) = login else { return handle.request(&request, &|| state.cancelled()).map_err(wit_error) };
+    let mut logins = std::mem::take(&mut state.http_logins);
+    let result = authorized(&*handle, &mut request, &login, &mut logins, &|| state.cancelled());
+    state.http_logins = logins;
+    result.map_err(wit_error)
+}
+
+// ---- Logging in: basic and digest (RFC 7617, RFC 7616 and the older RFC 2617) ----
+
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Auto,
+    Digest,
+    Basic,
+}
+
+/// The `auth` of a request, checked.
+struct Login {
+    user: String,
+    password: String,
+    kind: Kind,
+}
+
+/// What a server asked for with "WWW-Authenticate: Digest ...".
+#[derive(Clone)]
+struct Challenge {
+    realm: String,
+    nonce: String,
+    opaque: Option<String>,
+    /// As the server wrote it ("MD5", "SHA-256", with "-sess" or not); None when it named none (MD5).
+    algorithm: Option<String>,
+    sha256: bool,
+    session: bool,
+    /// The server offers qop "auth" (a server of the old RFC 2069 offers none).
+    qop: bool,
+    /// The nonce before this one was too old: the password was not wrong.
+    stale: bool,
+}
+
+/// How to log in at a server.
+#[derive(Clone)]
+enum Scheme {
+    Basic,
+    /// The challenge and how many requests have used its nonce.
+    Digest(Challenge, u32),
+}
+
+/// The logins a run has learned, by server and user: with them a later call logs in with its
+/// first request. Dropped with the run.
+#[derive(Default)]
+pub struct Logins(Vec<(String, Scheme)>);
+
+impl Logins {
+    const MAX: usize = 16;
+    fn at(&mut self, key: &str) -> Option<&mut Scheme> {
+        self.0.iter_mut().find(|(k, _)| k == key).map(|(_, scheme)| scheme)
+    }
+    fn remove(&mut self, key: &str) {
+        self.0.retain(|(k, _)| k != key);
+    }
+    fn put(&mut self, key: &str, scheme: Scheme) {
+        self.remove(key);
+        if self.0.len() >= Self::MAX {
+            self.0.remove(0);
+        }
+        self.0.push((key.to_string(), scheme));
+    }
+}
+
+/// The challenges of a WWW-Authenticate value as (scheme, parameters), names in lower case. One
+/// value can hold several challenges, and several header lines arrive joined with ", ".
+fn challenges(value: &str) -> Vec<(String, Vec<(String, String)>)> {
+    let bytes = value.as_bytes();
+    let mut list: Vec<(String, Vec<(String, String)>)> = Vec::new();
+    let mut i = 0;
+    let token_end = |mut i: usize| {
+        while i < bytes.len() && !matches!(bytes[i], b' ' | b'\t' | b',' | b'=') {
+            i += 1;
+        }
+        i
+    };
+    while i < bytes.len() {
+        if matches!(bytes[i], b' ' | b'\t' | b',') {
+            i += 1;
+            continue;
+        }
+        let end = token_end(i);
+        let word = value[i..end].to_ascii_lowercase();
+        let mut after = end;
+        while after < bytes.len() && matches!(bytes[after], b' ' | b'\t') {
+            after += 1;
+        }
+        if after >= bytes.len() || bytes[after] != b'=' || word.is_empty() {
+            // A word without "=" starts a challenge: its scheme.
+            if !word.is_empty() {
+                list.push((word, Vec::new()));
+            }
+            i = end.max(i + 1);
+            continue;
+        }
+        // name = value, the value quoted or not.
+        i = after + 1;
+        while i < bytes.len() && matches!(bytes[i], b' ' | b'\t') {
+            i += 1;
+        }
+        let mut text = Vec::new();
+        if i < bytes.len() && bytes[i] == b'"' {
+            i += 1;
+            while i < bytes.len() && bytes[i] != b'"' {
+                if bytes[i] == b'\\' && i + 1 < bytes.len() {
+                    i += 1;
+                }
+                text.push(bytes[i]);
+                i += 1;
+            }
+            i += 1;
+        } else {
+            while i < bytes.len() && bytes[i] != b',' {
+                text.push(bytes[i]);
+                i += 1;
+            }
+        }
+        if let Some((_, parameters)) = list.last_mut() {
+            parameters.push((word, String::from_utf8_lossy(&text).trim().to_string()));
+        }
+    }
+    list
+}
+
+/// The login to try after a 401 with this WWW-Authenticate: the strongest digest we can answer,
+/// or basic when the script allows it.
+fn choose(offered: &str, kind: Kind) -> Option<Scheme> {
+    let all = challenges(offered);
+    let mut best: Option<Challenge> = None;
+    for (_, parameters) in all.iter().filter(|(scheme, _)| scheme == "digest") {
+        let of = |name: &str| parameters.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone());
+        let algorithm = of("algorithm");
+        let upper = algorithm.clone().unwrap_or_else(|| "MD5".into()).to_ascii_uppercase();
+        let (base, session) = match upper.strip_suffix("-SESS") {
+            Some(base) => (base, true),
+            None => (upper.as_str(), false),
+        };
+        let sha256 = match base {
+            "MD5" => false,
+            "SHA-256" => true,
+            _ => continue,
+        };
+        let qop = of("qop");
+        let auth = qop.as_deref().is_some_and(|q| q.split(',').any(|part| part.trim().eq_ignore_ascii_case("auth")));
+        // Only "auth-int" (the body is signed too) is not answered here.
+        if qop.as_deref().is_some_and(|q| !q.trim().is_empty()) && !auth {
+            continue;
+        }
+        let (Some(realm), Some(nonce)) = (of("realm"), of("nonce")) else { continue };
+        let opaque = of("opaque");
+        if !value_ok(&realm) || !value_ok(&nonce) || opaque.as_deref().is_some_and(|o| !value_ok(o)) || algorithm.as_deref().is_some_and(|a| !a.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')) {
+            continue;
+        }
+        let stale = of("stale").is_some_and(|s| s.eq_ignore_ascii_case("true"));
+        if best.as_ref().is_none_or(|b| sha256 && !b.sha256) {
+            best = Some(Challenge { realm, nonce, opaque, algorithm, sha256, session, qop: auth, stale });
+        }
+    }
+    match kind {
+        Kind::Basic => Some(Scheme::Basic),
+        Kind::Digest => best.map(|c| Scheme::Digest(c, 0)),
+        Kind::Auto => best.map(|c| Scheme::Digest(c, 0)).or_else(|| all.iter().any(|(scheme, _)| scheme == "basic").then_some(Scheme::Basic)),
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// MD5 (RFC 1321), which digest logins of most devices still use. Not for anything else.
+fn md5(data: &[u8]) -> [u8; 16] {
+    const SHIFT: [u32; 16] = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+    let mut state: [u32; 4] = [0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476];
+    let mut message = data.to_vec();
+    message.push(0x80);
+    while message.len() % 64 != 56 {
+        message.push(0);
+    }
+    message.extend_from_slice(&((data.len() as u64).wrapping_mul(8)).to_le_bytes());
+    for block in message.chunks_exact(64) {
+        let mut words = [0u32; 16];
+        for (word, four) in words.iter_mut().zip(block.chunks_exact(4)) {
+            *word = u32::from_le_bytes([four[0], four[1], four[2], four[3]]);
+        }
+        let [mut a, mut b, mut c, mut d] = state;
+        for i in 0..64usize {
+            let (f, g) = match i / 16 {
+                0 => ((b & c) | (!b & d), i),
+                1 => ((d & b) | (!d & c), (5 * i + 1) % 16),
+                2 => (b ^ c ^ d, (3 * i + 5) % 16),
+                _ => (c ^ (b | !d), (7 * i) % 16),
+            };
+            // The constant of step i: the first 32 bits of the fraction of |sin(i + 1)|.
+            let k = (((i + 1) as f64).sin().abs() * 4294967296.0) as u32;
+            let sum = f.wrapping_add(a).wrapping_add(k).wrapping_add(words[g]);
+            a = d;
+            d = c;
+            c = b;
+            b = b.wrapping_add(sum.rotate_left(SHIFT[(i / 16) * 4 + i % 4]));
+        }
+        for (s, v) in state.iter_mut().zip([a, b, c, d]) {
+            *s = s.wrapping_add(v);
+        }
+    }
+    let mut out = [0u8; 16];
+    for (four, s) in out.chunks_exact_mut(4).zip(state) {
+        four.copy_from_slice(&s.to_le_bytes());
+    }
+    out
+}
+
+/// The path and query of a URL, as the request line has it: what a digest signs.
+fn request_uri(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let rest = rest.split('#').next().unwrap_or(rest);
+    match rest.find(['/', '?']) {
+        Some(at) if rest.as_bytes()[at] == b'/' => &rest[at..],
+        _ => "/",
+    }
+}
+
+/// The Authorization value that answers a digest challenge. `count` is how often the nonce has
+/// been used with this one, `cnonce` our own random text.
+fn digest(login: &Login, challenge: &Challenge, method: &str, uri: &str, count: u32, cnonce: &str) -> String {
+    use sha2::Digest;
+    let hash = |text: String| if challenge.sha256 { hex(&sha2::Sha256::digest(text.as_bytes())) } else { hex(&md5(text.as_bytes())) };
+    let quoted = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut ha1 = hash(format!("{}:{}:{}", login.user, challenge.realm, login.password));
+    if challenge.session {
+        ha1 = hash(format!("{ha1}:{}:{cnonce}", challenge.nonce));
+    }
+    let ha2 = hash(format!("{method}:{uri}"));
+    let nc = format!("{count:08x}");
+    let response = if challenge.qop { hash(format!("{ha1}:{}:{nc}:{cnonce}:auth:{ha2}", challenge.nonce)) } else { hash(format!("{ha1}:{}:{ha2}", challenge.nonce)) };
+    let mut value = format!("Digest username=\"{}\", realm=\"{}\", nonce=\"{}\", uri=\"{}\", response=\"{response}\"", quoted(&login.user), quoted(&challenge.realm), quoted(&challenge.nonce), quoted(uri));
+    if let Some(algorithm) = &challenge.algorithm {
+        value.push_str(&format!(", algorithm={algorithm}"));
+    }
+    if let Some(opaque) = &challenge.opaque {
+        value.push_str(&format!(", opaque=\"{}\"", quoted(opaque)));
+    }
+    if challenge.qop {
+        value.push_str(&format!(", qop=auth, nc={nc}, cnonce=\"{cnonce}\""));
+    }
+    value
+}
+
+fn base64(data: &[u8]) -> String {
+    const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for three in data.chunks(3) {
+        let n = (three[0] as u32) << 16 | (*three.get(1).unwrap_or(&0) as u32) << 8 | *three.get(2).unwrap_or(&0) as u32;
+        out.push(ABC[(n >> 18) as usize & 63] as char);
+        out.push(ABC[(n >> 12) as usize & 63] as char);
+        out.push(if three.len() > 1 { ABC[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if three.len() > 2 { ABC[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// Sends a request with a login. A server we know gets the login with the first request; any
+/// other is asked first, and its 401 says how to log in. A 401 that stays (wrong password) is
+/// the answer. Redirects are followed below this, where the login never goes to another host.
+fn authorized(http: &dyn Http, request: &mut Request, login: &Login, logins: &mut Logins, stop: &dyn Fn() -> bool) -> Result<Response, HttpError> {
+    let to = target(&request.url)?;
+    let key = format!("{}://{}:{}\n{}", if to.https { "https" } else { "http" }, to.host, to.port, login.user);
+    let plain = request.headers.clone();
+    let uri = request_uri(&request.url).to_string();
+    if login.kind == Kind::Basic {
+        logins.put(&key, Scheme::Basic);
+    }
+    // The challenge in use came with this call, so a 401 to it is a wrong password.
+    let mut fresh = false;
+    for round in 0.. {
+        request.headers = plain.clone();
+        let sent = match logins.at(&key) {
+            None => None,
+            Some(Scheme::Basic) => {
+                request.headers.push(("Authorization".into(), format!("Basic {}", base64(format!("{}:{}", login.user, login.password).as_bytes()))));
+                Some(true)
+            }
+            Some(Scheme::Digest(challenge, count)) => {
+                *count += 1;
+                let mut random = [0u8; 8];
+                crate::run::os_random(&mut random);
+                request.headers.push(("Authorization".into(), digest(login, challenge, &request.method, &uri, *count, &hex(&random))));
+                Some(false)
+            }
+        };
+        let response = http.request(request, stop)?;
+        if response.status != 401 {
+            return Ok(response);
+        }
+        let offered = response.headers.iter().find(|(name, _)| name == "www-authenticate").map_or("", |(_, value)| value.as_str());
+        let next = choose(offered, login.kind);
+        let give_up = match (&next, sent) {
+            (None, _) => true,
+            (Some(Scheme::Basic), Some(was_basic)) => was_basic,
+            (Some(Scheme::Digest(challenge, _)), Some(_)) => fresh && !challenge.stale,
+            (Some(_), None) => false,
+        };
+        match next {
+            Some(scheme) if !give_up && round < 2 => logins.put(&key, scheme),
+            _ => {
+                logins.remove(&key);
+                return Ok(response);
+            }
+        }
+        fresh = true;
+    }
+    unreachable!()
 }
 
 fn text(r: Response) -> wit::Response {
@@ -1118,5 +1454,48 @@ impl Http for Fake {
         );
         let body = if request.method == "HEAD" { Vec::new() } else { echo.into_bytes() };
         Ok(Response { status, url: request.url.clone(), headers: vec![("content-type".into(), "application/json".into()), ("content-length".into(), body.len().to_string())], body })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn md5_of_known_texts() {
+        assert_eq!(hex(&md5(b"")), "d41d8cd98f00b204e9800998ecf8427e");
+        assert_eq!(hex(&md5(b"abc")), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(hex(&md5(&[b'a'; 1000])), "cabe45dcc9ae5b66ba86600cca6b8ba8");
+    }
+
+    #[test]
+    fn digest_of_the_rfcs() {
+        let login = Login { user: "Mufasa".into(), password: "Circle Of Life".into(), kind: Kind::Auto };
+        // RFC 2617, section 3.5.
+        let Some(Scheme::Digest(challenge, _)) = choose("Digest realm=\"testrealm@host.com\", qop=\"auth,auth-int\", nonce=\"dcd98b7102dd2f0e8b11d0f600bfb0c093\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"", Kind::Auto) else { panic!("no digest") };
+        let value = digest(&login, &challenge, "GET", "/dir/index.html", 1, "0a4f113b");
+        assert!(value.contains("response=\"6629fae49393a05397450978507c4ef1\""), "{value}");
+        assert!(value.contains("nc=00000001") && value.contains("opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"") && !value.contains("algorithm"), "{value}");
+        // RFC 7616, section 3.9.1: two challenges in one value, SHA-256 wins.
+        let login = Login { user: "Mufasa".into(), password: "Circle of Life".into(), kind: Kind::Digest };
+        let offered = "Digest realm=\"http-auth@example.org\", qop=\"auth, auth-int\", algorithm=MD5, nonce=\"7ypf/xlj9XXwfDPEoM4URrv/xwf94BcCAzFZH4GiTo0v\", opaque=\"FQhe/qaU925kfnzjCev0ciny7QMkPqMAFRtzCUYo5tdS\", Digest realm=\"http-auth@example.org\", qop=\"auth, auth-int\", algorithm=SHA-256, nonce=\"7ypf/xlj9XXwfDPEoM4URrv/xwf94BcCAzFZH4GiTo0v\", opaque=\"FQhe/qaU925kfnzjCev0ciny7QMkPqMAFRtzCUYo5tdS\"";
+        let Some(Scheme::Digest(challenge, _)) = choose(offered, Kind::Digest) else { panic!("no digest") };
+        assert!(challenge.sha256);
+        let value = digest(&login, &challenge, "GET", "/dir/index.html", 1, "f2/wE4q74E6zIJEtWaHKaf5wv/H5QzzpXusqGemxURZJ");
+        assert!(value.contains("response=\"753927fa0e85d155564e2e272a28d1802ca10daf4496794697cf8db5856cb6c1\""), "{value}");
+    }
+
+    #[test]
+    fn which_login_is_chosen() {
+        assert!(matches!(choose("Basic realm=\"x\"", Kind::Auto), Some(Scheme::Basic)));
+        assert!(choose("Basic realm=\"x\"", Kind::Digest).is_none());
+        assert!(matches!(choose("Basic realm=\"x\", Digest realm=\"a, b\", nonce=\"n\", stale=TRUE", Kind::Auto), Some(Scheme::Digest(c, 0)) if c.stale && c.realm == "a, b" && !c.qop));
+        assert!(choose("Digest realm=\"x\", nonce=\"n\", qop=\"auth-int\"", Kind::Auto).is_none());
+        assert!(choose("Digest realm=\"x\", nonce=\"n\", algorithm=SHA-512-256", Kind::Auto).is_none());
+        assert!(choose("Negotiate abc==", Kind::Auto).is_none());
+        assert_eq!(request_uri("http://host:8080"), "/");
+        assert_eq!(request_uri("https://u:p@host/a/b?c=d#e"), "/a/b?c=d");
+        assert_eq!(request_uri("http://host?x=1"), "/");
+        assert_eq!(base64(b"Aladdin:open sesame"), "QWxhZGRpbjpvcGVuIHNlc2FtZQ==");
     }
 }

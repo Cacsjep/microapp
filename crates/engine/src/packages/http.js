@@ -21,7 +21,13 @@
     if (typeof v !== 'boolean') throw new TypeError(what + ' must be true or false')
     return v
   }
-  const KEYS = ['url', 'method', 'headers', 'body', 'timeoutMs', 'insecure']
+  const KEYS = ['url', 'method', 'headers', 'body', 'timeoutMs', 'insecure', 'auth']
+  // A login: { user, password, type }.
+  const auth = (a) => {
+    if (typeof a !== 'object' || Array.isArray(a)) throw new TypeError('options.auth must be an object such as { user: "root", password: "..." }')
+    for (const key of Object.keys(a)) if (!['user', 'password', 'type'].includes(key)) throw new TypeError('options.auth.' + key + ' is not an option (the options are user, password, type)')
+    return { user: lib.str(a.user, 'options.auth.user'), password: lib.str(a.password, 'options.auth.password'), type: given(a.type) ? lib.str(a.type, 'options.auth.type') : null }
+  }
   // The native side gets every key, null when not given. A key that is no option is a typing
   // mistake ("timeout" for "timeoutMs") and must not pass silently.
   const options = (o) => {
@@ -34,6 +40,7 @@
       body: given(o.body) ? body(o.body, 'options.body') : null,
       timeoutMs: given(o.timeoutMs) ? lib.num(o.timeoutMs, 'options.timeoutMs') : null,
       insecure: given(o.insecure) ? flag(o.insecure, 'options.insecure') : null,
+      auth: given(o.auth) ? auth(o.auth) : null,
     }
   }
   // The response object is read-only, like the error. (The bytes of a Uint8Array stay writable.)

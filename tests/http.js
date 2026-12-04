@@ -273,6 +273,89 @@ if (standIn) {
       assert.ok(res3 === null && !!err3 && err3.code === 5, "insecure: false still checks: " + say(res3, err3));
     });
   }
+
+  // ---- Logins: basic and digest, answered by the camera ----
+  /** What the server counted since the last call: requests and challenges (401 answers). */
+  const counted = () => echoOf("stats", http.get(SERVER + "/auth/stats?reset=1"));
+  /**
+   * @param {string} path
+   * @param {{ user: string, password: string, type?: string }} auth
+   * @param {Partial<http.Options>} [more]
+   */
+  const withLogin = (path, auth, more) => http.request({ url: SERVER + path, auth, ...more });
+  const RIGHT = { user: "test", password: 'se"cret' };
+
+  test("auth: digest with MD5, SHA-256, a session key, and the old form without qop", () => {
+    for (const query of ["algorithm=MD5", "algorithm=SHA-256", "algorithm=MD5-sess", "algorithm=SHA-256-sess", "qop=0", "named=0", "qop=0&named=0"]) {
+      const [res, err] = withLogin("/auth/digest?" + query, RIGHT);
+      assert.ok(!err && res.status === 200 && JSON.parse(res.body).user === "test", query + ": " + say(res, err));
+    }
+  });
+
+  test("auth: the login is kept, so only the first call takes two requests", () => {
+    counted();
+    for (let i = 1; i <= 4; i++) {
+      const [res, err] = withLogin("/auth/digest?kept=1", RIGHT);
+      assert.ok(!err && res.status === 200, "call " + i + ": " + say(res, err));
+      assert.equal(parseInt(JSON.parse(res.body).nc, 16), i, "the count of the nonce");
+    }
+    const n = counted();
+    assert.equal(n.challenges, 1, "one challenge for four calls");
+    assert.equal(n.requests, 6, "four calls, one challenge, one stats request");
+  });
+
+  test("auth: a nonce that got too old (stale) is replaced without an error", () => {
+    counted();
+    for (let i = 1; i <= 5; i++) {
+      const [res, err] = withLogin("/auth/digest?uses=2&stale=1", RIGHT);
+      assert.ok(!err && res.status === 200, "call " + i + ": " + say(res, err));
+    }
+    assert.equal(counted().challenges, 3, "a new nonce after every two calls");
+  });
+
+  test("auth: a POST with a body logs in too, and the body arrives", () => {
+    const [res, err] = withLogin("/auth/digest?post=1", RIGHT, { method: "POST", body: "x".repeat(5000) });
+    assert.ok(!err && res.status === 200, say(res, err));
+    const answer = JSON.parse(res.body);
+    assert.equal(answer.method, "POST");
+    assert.equal(answer.bodyLength, 5000);
+  });
+
+  test("auth: a wrong password is status 401, not an err, and is not tried again and again", () => {
+    counted();
+    const [res, err] = withLogin("/auth/digest?wrong=1", { user: "test", password: "wrong" });
+    assert.ok(!err && res.status === 401, say(res, err));
+    assert.equal(counted().requests, 3, "the question, one try, the stats request");
+    const [again, err2] = withLogin("/auth/digest?wrong=1", RIGHT);
+    assert.ok(!err2 && again.status === 200, "the right password works after a wrong one: " + say(again, err2));
+  });
+
+  test("auth: basic, and auto takes the strongest the server offers", () => {
+    const basic = { user: "test", password: "secret" };
+    counted();
+    let [res, err] = withLogin("/auth/basic", { ...basic, type: "basic" });
+    assert.ok(!err && res.status === 200, "basic: " + say(res, err));
+    assert.equal(counted().requests, 2, "basic is sent with the first request");
+    [res, err] = withLogin("/auth/basic?auto=1", basic);
+    assert.ok(!err && res.status === 200 && JSON.parse(res.body).basic === true, "auto, basic only: " + say(res, err));
+    [res, err] = withLogin("/auth/basic?digest=1", { ...basic, user: "test2", type: "digest" });
+    assert.ok(!err && res.status === 401, "digest only never sends the password to a basic server: " + say(res, err));
+    [res, err] = withLogin("/auth/both", RIGHT);
+    assert.ok(!err && res.status === 200 && JSON.parse(res.body).user === "test", "auto with basic, MD5 and SHA-256 on offer: " + say(res, err));
+  });
+
+  test("auth: the login does not travel to another host with a redirect", () => {
+    const seen = echoOf("redirect", withLogin("/auth/redirect", { user: "test", password: "secret", type: "basic" }));
+    assert.equal(seen.headers.authorization, undefined, "no Authorization at the other origin");
+  });
+
+  test("auth: wrong options", () => {
+    refused("a type that does not exist", withLogin("/echo", { ...RIGHT, type: "ntlm" }), 1);
+    refused("an empty user", withLogin("/echo", { user: "", password: "x" }), 1);
+    refused("auth and an Authorization header", withLogin("/echo", RIGHT, { headers: { Authorization: "Bearer x" } }), 1);
+    throwsTypeError("auth without a password", () => http.request({ url: SERVER + "/echo", auth: /** @type {any} */ ({ user: "a" }) }));
+    throwsTypeError("an unknown key in auth", () => http.request({ url: SERVER + "/echo", auth: /** @type {any} */ ({ user: "a", password: "b", pass: "c" }) }));
+  });
 }
 
 // ---- 5. The internet, if the camera has it ----

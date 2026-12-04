@@ -30,6 +30,18 @@ interface client {
     bytes(list<u8>),
   }
 
+  /// A login for a server that asks for a user name and a password (HTTP status 401).
+  record auth {
+    /// The user name.
+    user: string,
+    /// The password.
+    password: string,
+    /// "auto" (the default) logs in the way the server asks for, digest before basic. "digest"
+    /// never sends the password itself. "basic" sends it with the first request, readable for
+    /// anyone on the way unless the URL is https.
+    %type: option<string>,
+  }
+
   /// What `http.request` sends. Only `url` is required.
   record options {
     /// The address, starting with "http://" or "https://".
@@ -44,6 +56,8 @@ interface client {
     timeout-ms: option<u32>,
     /// true switches off the certificate check of https for this one call: the answer can then come from anyone. Default: false.
     insecure: option<bool>,
+    /// A login, for a server that asks for one: { user, password, type }. An Axis device asks for digest.
+    auth: option<auth>,
   }
 
   /// An answer with its body as text.
@@ -137,7 +151,14 @@ interface client {
   /// certificate check of https for this one call, for a server with a self-signed
   /// certificate: the connection is still encrypted, but the answer can come from anyone.
   ///
-  /// @param options  What to send: { url, method, headers, body, timeoutMs, insecure }. Only
+  ///
+  /// `auth: { user, password }` logs in at a server that answers 401: the camera answers the
+  /// server's challenge itself, with digest (MD5 or SHA-256) or basic, and keeps the login for
+  /// the later calls of this run, so only the first call takes two requests. A wrong password
+  /// is no err: the answer has status 401. The login is never sent on to another host by a
+  /// redirect. To call another Axis device this way, `device` of "std/vapix" is shorter.
+  ///
+  /// @param options  What to send: { url, method, headers, body, timeoutMs, insecure, auth }. Only
   ///                 `url` is required.
   /// @error          An option is not valid, the URL names this camera, no answer came in time,
   ///                 the certificate is not trusted, or the body or the answer is too large.
@@ -151,7 +172,7 @@ interface client {
   /// leaves the camera, every HTTP answer is a value with its `status`, the camera itself cannot
   /// be called.
   ///
-  /// @param options  What to send: { url, method, headers, body, timeoutMs, insecure }. Only
+  /// @param options  What to send: { url, method, headers, body, timeoutMs, insecure, auth }. Only
   ///                 `url` is required.
   /// @error          An option is not valid, the URL names this camera, no answer came in time,
   ///                 the certificate is not trusted, or the body or the answer is too large.

@@ -191,6 +191,12 @@ Libraries built on GLib that deliver callbacks need the main loop: call `crate::
   signatures). Its instructions are `docs/guide.md` (shared with `llm.ts`), the generated `bindings.d.ts`, the
   libraries and the three model services. A run asked for by the agent needs the user's click.
   Tested with made-up streams and a mock OpenAI-compatible server, not yet with real keys.
+- Logins of the http package (`auth` in `http.request`) are answered in `packages/http.rs`, not by curl: basic,
+  and digest with MD5 (written out there) or SHA-256. What a server asked for is kept per run (`State.http_logins`),
+  so only the first call takes two requests. `device()` of `std/vapix` builds on it: the library's functions send
+  through a module variable (`target`), which a function of a device switches for the length of its call.
+  `std/aoa` reads AXIS Object Analytics (`/local/objectanalytics/control.cgi`, API 1.2). The test server
+  (`tests/http-server.mjs`) asks for logins and plays an Axis I/O module; no real second Axis device was tested.
 - Scripts are ES modules: top-level `return` is a syntax error. Tests and examples use if/else or a function.
 - `npm run dev:camera`: the Vite proxy keeps a run's stream open after the browser is gone, so a script
   left running there is not stopped by the host. Press Stop. On the camera itself it is stopped.

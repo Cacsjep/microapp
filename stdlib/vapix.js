@@ -6,8 +6,14 @@
 //   if (err) log.error(err.message);
 //   else log.info(info.model, info.serial, info.firmware);
 //
-// Everything is built on the `vapix` package: the requests go to this camera only, as an
+// Everything is built on the `vapix` package: the requests go to this camera, as an
 // administrator. Every function is Go style: `[value, err]`, or only `err` when there is no value.
+//
+// `device` gives the same functions for ANOTHER Axis device in the network (an I/O module, a
+// speaker, a second camera), with a user name and a password of that device:
+//
+//   const io = device({ host: "10.0.0.20", user: "root", password: "..." });
+//   const err = io.setPort(0, true);
 //
 // The codes of an err:
 //   1 to 6     No answer came (the codes of the `vapix` package).
@@ -16,6 +22,7 @@
 //   9          The camera refused the request; the message is the camera's own text.
 //   10 to 99   The error code of an XML API (virtual inputs).
 //   100 to 599 The HTTP status, when the camera answered with an error status such as 404.
+//              401: another device did not take the user name or the password.
 //   1000 on    The error code of a JSON API, with the API's own message.
 //
 // AXIS OS blocks a client that asks for the same address about five times in 30 seconds. Do not
@@ -44,7 +51,20 @@
 
 /** @typedef {{ id: number, name: string, location: string, type: string }} Clip */
 
+/** An answer as the functions below read it. @typedef {{ status: number, contentType: string, body: string }} Answer */
+
+/**
+ * Where the requests go: this camera, or another device. It also remembers what was learned about it.
+ * @typedef {{ get: (path: string) => [Answer, null] | [null, Err], post: (path: string, body: string, contentType: string) => [Answer, null] | [null, Err], hasPtz: boolean | null, audioOut: boolean }} Target
+ */
+
 const JSON_TYPE = "application/json";
+
+/** @type {Target} This camera, through the `vapix` package. */
+const LOCAL = { get: (path) => vapix.get(path), post: (path, body, contentType) => vapix.post(path, body, contentType), hasPtz: null, audioOut: false };
+
+/** @type {Target} Where a request goes right now. A function of `device` switches it for the length of its call. */
+let target = LOCAL;
 
 /**
  * @param {unknown} value
@@ -68,7 +88,7 @@ function int(value, what) {
 
 /**
  * The err for an answer with an error status.
- * @param {vapix.Response} res
+ * @param {Answer} res
  * @returns {Err}
  */
 function statusErr(res) {
@@ -82,7 +102,7 @@ function statusErr(res) {
  * @returns {[string, null] | [null, Err]} The body.
  */
 function get(path) {
-  const [res, err] = vapix.get(path);
+  const [res, err] = target.get(path);
   if (err) return [null, err];
   if (res.status !== 200 && res.status !== 204) return [null, statusErr(res)];
   return [res.body, null];
@@ -113,7 +133,7 @@ export function call(path, method, params, apiVersion) {
   request.context = "std/vapix";
   request.method = method;
   if (params) request.params = params;
-  const [res, err] = vapix.post(path, JSON.stringify(request), JSON_TYPE);
+  const [res, err] = target.post(path, JSON.stringify(request), JSON_TYPE);
   if (err) return [null, err];
   /** @type {any} */
   let answer = null;
@@ -259,8 +279,25 @@ export function ports() {
 }
 
 /**
+ * Switches an output of a device from before the port management API (firmware 5 and 6, such as
+ * the P8221 I/O module), with the older port.cgi. That API counts ports from 1.
+ * @param {string} id The port's id, counted from 0 as everywhere in this library.
+ * @param {boolean} active
+ * @returns {Err | null}
+ */
+function oldPort(id, active) {
+  if (!/^\d+$/.test(id)) return { code: 9, message: "There is no port " + id };
+  const [res, err] = target.get("/axis-cgi/io/port.cgi?action=" + (Number(id) + 1) + "%3A" + (active ? "%2F" : "%5C"));
+  if (err) return err;
+  if (res.status !== 200 && res.status !== 204) return statusErr(res);
+  const body = res.body.trim();
+  return /error/i.test(body.slice(0, 40)) ? { code: 9, message: body.split(/\r?\n/)[0].slice(0, 200) } : null;
+}
+
+/**
  * Switches an output port. Active is the opposite of the port's normal state: a port that is
- * normally open is closed while it is active.
+ * normally open is closed while it is active. An older device without the port management API
+ * (the P8221 I/O module) is switched with its port.cgi instead.
  * @param {string | number} port The port's id as `ports` lists it: 0 is the port labelled 1.
  * @param {boolean} active true makes the output active, false puts it back to normal.
  * @returns {Err | null} null when the port was switched. An input cannot be switched: err.
@@ -273,7 +310,7 @@ export function setPort(port, active) {
   if (typeof active !== "boolean") throw new TypeError("active must be true or false");
   const id = String(port);
   const [list, err] = ports();
-  if (err) return err;
+  if (err) return err.code === 404 ? oldPort(id, active) : err;
   const found = list.find((p) => p.port === id);
   if (!found) return { code: 9, message: "There is no port " + id };
   if (found.direction !== "output") return { code: 9, message: "Port " + id + " is an input and cannot be switched" };
@@ -283,22 +320,17 @@ export function setPort(port, active) {
   return failed;
 }
 
-/** True once the camera said that it has an audio output, so that it is asked only once. */
-let audioOut = false;
-/** @type {boolean | null} What the camera's properties say about PTZ. null: not asked yet. */
-let hasPtz = null;
-
 /**
  * Why PTZ does not work: the camera has none, or it is turned off.
  * @returns {Err}
  */
 function noPtz() {
-  if (hasPtz === null) {
+  if (target.hasPtz === null) {
     const [props, err] = params("Properties.PTZ.PTZ");
-    if (props) hasPtz = props["root.Properties.PTZ.PTZ"] === "yes";
-    else if (err.code === 9) hasPtz = false;
+    if (props) target.hasPtz = props["root.Properties.PTZ.PTZ"] === "yes";
+    else if (err.code === 9) target.hasPtz = false;
   }
-  if (hasPtz) return { code: 8, message: "PTZ is turned off on this camera" };
+  if (target.hasPtz) return { code: 8, message: "PTZ is turned off on this camera" };
   return { code: 8, message: "This camera has no PTZ" };
 }
 
@@ -310,7 +342,7 @@ function noPtz() {
  */
 function ptzGet(query, camera) {
   if (camera !== undefined) query += "&camera=" + int(camera, "camera");
-  const [res, err] = vapix.get("/axis-cgi/com/ptz.cgi?" + query);
+  const [res, err] = target.get("/axis-cgi/com/ptz.cgi?" + query);
   if (err) return [null, err];
   const body = res.body.trim();
   if (res.status === 404 || /^PTZ disabled/i.test(body)) return [null, noPtz()];
@@ -435,12 +467,12 @@ export function clips() {
  * @returns {Err | null}
  */
 function needAudioOut() {
-  if (audioOut) return null;
+  if (target.audioOut) return null;
   const [values, err] = params("Properties.Audio");
   if (err && err.code !== 9) return err;
   const has = !!values && Object.keys(values).some((key) => /\.Source\.A\d+\.Output$/.test(key) && values[key] === "yes");
   if (!has) return { code: 8, message: "This camera has no audio output" };
-  audioOut = true;
+  target.audioOut = true;
   return null;
 }
 
@@ -456,7 +488,7 @@ export function playClip(id) {
   int(id, "id");
   const missing = needAudioOut();
   if (missing) return missing;
-  const [res, err] = vapix.get("/axis-cgi/mediaclip.cgi?action=play&clip=" + id);
+  const [res, err] = target.get("/axis-cgi/mediaclip.cgi?action=play&clip=" + id);
   if (err) return err;
   const body = res.body.trim();
   if (res.status === 200 && body.startsWith("OK")) return null;
@@ -474,4 +506,83 @@ export function stopClip() {
   const [body, err] = get("/axis-cgi/mediaclip.cgi?action=stop");
   if (err) return err;
   return body.trim().startsWith("OK") ? null : { code: 9, message: body.trim().split(/\r?\n/)[0].slice(0, 200) || "The camera did not stop the clip" };
+}
+
+/**
+ * The functions of this library, aimed at another Axis device.
+ * @typedef {{ call: typeof call, params: typeof params, setParam: typeof setParam, deviceInfo: typeof deviceInfo, virtualInput: typeof virtualInput, ports: typeof ports, setPort: typeof setPort, ptz: typeof ptz, clips: typeof clips, playClip: typeof playClip, stopClip: typeof stopClip }} Device
+ */
+
+/** The codes of the `http` package as the codes of this library. */
+const HTTP_CODES = [3, 1, 1, 3, 3, 3, 3, 5, 4, 6, 6];
+
+/**
+ * Another Axis device in the network: the same functions as this library has for the camera
+ * itself (`call`, `params`, `setParam`, `deviceInfo`, `virtualInput`, `ports`, `setPort`, `ptz`,
+ * `clips`, `playClip`, `stopClip`), aimed at that device.
+ *
+ * The requests leave the camera through the `http` package and log in with the user name and
+ * the password (digest). Nothing is sent before the first call. A wrong password gives err code 401.
+ * @param {{ host: string, user: string, password: string, https?: boolean, insecure?: boolean, timeoutMs?: number }} options `host` is the address or name of the device, with a port if it is not the usual one ("10.0.0.20", "io.example.com:8443"). `https: true` asks over https; most Axis devices have a certificate of their own making, which needs `insecure: true` too. `timeoutMs` is the longest wait for one answer, 10000 when left out.
+ * @returns {Device} The functions for that device.
+ * @example
+ * const io = device({ host: "10.0.0.20", user: "root", password: "secret" });
+ * const err = io.setPort(0, true);
+ * if (err) log.error(err.message);
+ */
+export function device(options) {
+  if (options === null || typeof options !== "object") throw new TypeError("options must be an object such as { host, user, password }");
+  const host = str(options.host, "options.host");
+  if (!/^[A-Za-z0-9._-]+(:\d+)?$|^\[[0-9A-Fa-f:.]+\](:\d+)?$/.test(host)) throw new TypeError("options.host must be an address or a name such as \"10.0.0.20\", without http:// and without a path");
+  const auth = { user: str(options.user, "options.user"), password: str(options.password, "options.password") };
+  const https = options.https === true;
+  const base = (https ? "https://" : "http://") + host;
+  /**
+   * @param {string} method
+   * @param {string} path
+   * @param {string} [body]
+   * @param {string} [contentType]
+   * @returns {[Answer, null] | [null, Err]}
+   */
+  const send = (method, path, body, contentType) => {
+    const request = { method, url: base + path, auth, insecure: options.insecure === true, timeoutMs: options.timeoutMs === undefined ? 10000 : options.timeoutMs };
+    const [res, err] = http.request(body === undefined ? request : { ...request, body, headers: { "Content-Type": contentType || JSON_TYPE } });
+    if (err) return [null, { code: HTTP_CODES[err.code] || 3, message: err.message }];
+    if (!https && res.url.startsWith("https://")) return [null, { code: 3, message: host + " answers over https only: set https: true (and insecure: true for a certificate of its own making)" }];
+    if (res.status === 401) return [null, { code: 401, message: host + " did not take the user name or the password" }];
+    return [{ status: res.status, contentType: res.headers["content-type"] || "", body: res.body }, null];
+  };
+  /** @type {Target} */
+  const remote = { get: (path) => send("GET", path), post: (path, body, contentType) => send("POST", path, body, contentType), hasPtz: null, audioOut: false };
+  /**
+   * The same function, with its requests going to the device.
+   * @template {(...args: any[]) => any} F
+   * @param {F} fn
+   * @returns {F}
+   */
+  const on = (fn) =>
+    /** @type {F} */ (
+      (...args) => {
+        const before = target;
+        target = remote;
+        try {
+          return fn(...args);
+        } finally {
+          target = before;
+        }
+      }
+    );
+  return {
+    call: on(call),
+    params: on(params),
+    setParam: on(setParam),
+    deviceInfo: on(deviceInfo),
+    virtualInput: on(virtualInput),
+    ports: on(ports),
+    setPort: on(setPort),
+    ptz: { position: on(ptz.position), move: on(ptz.move), goto: on(ptz.goto), presets: on(ptz.presets) },
+    clips: on(clips),
+    playClip: on(playClip),
+    stopClip: on(stopClip),
+  };
 }

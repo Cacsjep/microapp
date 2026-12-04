@@ -50,7 +50,11 @@ These are global objects, no import: `param`, `log`, `vapix`, `storage`, `overla
 ## The libraries
 
 Libraries are imported: `import { format } from "std/time"`. They are `std/inputs`, `std/draw`, `std/scene`,
-`std/geometry`, `std/vapix`, `std/time`, `std/xml`, `std/csv`, `std/encoding`, `std/recordings` and `std/test`. Their functions follow with their JSDoc.
+`std/geometry`, `std/vapix`, `std/aoa`, `std/time`, `std/xml`, `std/csv`, `std/encoding`, `std/recordings` and `std/test`. Their functions follow with their JSDoc.
+Another Axis device in the network (an I/O module, a speaker, a second camera) is called with `device({ host, user, password })`
+of `std/vapix`, which gives the same functions aimed at that device: `io.setPort(0, true)`. AXIS Object Analytics is read
+with `std/aoa` (`occupancy("Gate")`, `counts("Entrance")`). Any other server that asks for a login gets
+`auth: { user, password }` in `http.request`; never build a digest login by hand.
 A user's own files import each other with relative paths: `import { helper } from "./helper.js"`.
 
 ## How a service looks

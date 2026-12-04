@@ -22,3 +22,5 @@ flate2 = "1"
 [dependencies]
 wasmtime = { workspace = true, features = ["runtime", "component-model", "std"] }
 libloading = "0.8"
+# The SHA-256 of a digest login (http package). Already part of wasmtime.
+sha2 = "0.10"

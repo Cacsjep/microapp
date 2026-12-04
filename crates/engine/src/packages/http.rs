@@ -39,6 +39,10 @@ fn options<'js>(o: &Object<'js>) -> rquickjs::Result<client::Options> {
         body: body(&o.get("body")?)?,
         timeout_ms: o.get::<_, Option<f64>>("timeoutMs")?.map(|ms| ms.clamp(0.0, u32::MAX as f64) as u32),
         insecure: o.get("insecure")?,
+        auth: match o.get::<_, Option<Object>>("auth")? {
+            Some(a) => Some(client::Auth { user: a.get("user")?, password: a.get("password")?, type_: a.get("type")? }),
+            None => None,
+        },
     })
 }
 

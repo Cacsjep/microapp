@@ -30,7 +30,7 @@ if (err) {
 ```
 
 Scripts are ES modules, kept as files on the camera, and may import each other and the libraries that
-ship with the app (`import { call } from "std/vapix"`; also `std/inputs`, `std/draw`, `std/scene`, `std/geometry`,
+ship with the app (`import { call } from "std/vapix"`; also `std/inputs`, `std/draw`, `std/scene`, `std/geometry`, `std/aoa`,
 `std/test`, `std/xml`, `std/time`, `std/recordings`, `std/csv`, `std/encoding`). A script runs until it ends or Stop is pressed; one
 started from the editor is also stopped about 15 s after the page is closed. Up to ten scripts can
 run in the background instead: they keep running without the editor, are started again after a

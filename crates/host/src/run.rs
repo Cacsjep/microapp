@@ -165,6 +165,8 @@ pub struct State {
     pub event: crate::packages::event::Scope,
     /// The video streams this run has open; dropping the state closes them.
     pub vdo: crate::packages::vdo::Session,
+    /// The logins the http package has learned in this run.
+    pub http_logins: crate::packages::http::Logins,
 }
 
 /// One line or message may not take the whole output budget: longer text is cut.
@@ -435,7 +437,7 @@ impl Runner {
     fn execute(&self, run: Arc<Run>, files: Vec<(String, String)>) {
         let started = Instant::now();
         eprintln!("run {}: {} started{}", run.id, run.file, if run.background { " in the background" } else { "" });
-        let state = State { run: run.clone(), packages: self.bound.clone(), cut: None, pool: self.pool.clone(), held: 0, overlay: Default::default(), datahub: Default::default(), event: Default::default(), vdo: Default::default() };
+        let state = State { run: run.clone(), packages: self.bound.clone(), cut: None, pool: self.pool.clone(), held: 0, overlay: Default::default(), datahub: Default::default(), event: Default::default(), vdo: Default::default(), http_logins: Default::default() };
         let mut store = Store::new(&self.engine, state);
         store.limiter(|s| s);
         // The epoch moves every TICK while a run is active; each move calls back here.
@@ -524,7 +526,7 @@ impl Runner {
 /// Random bytes from the operating system's generator (/dev/urandom), for `wasi:random/random`.
 /// Where that cannot be read (work on a Windows PC), they come from `random` below, which is fine
 /// for trying things out but not for secrets.
-fn os_random(bytes: &mut [u8]) {
+pub(crate) fn os_random(bytes: &mut [u8]) {
     #[cfg(unix)]
     {
         use std::io::Read;
